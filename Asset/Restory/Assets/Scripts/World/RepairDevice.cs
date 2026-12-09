@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Restory
+{
+    public class RepairDevice : MonoBehaviour
+    {
+        public RepairModel Model;
+        public bool IsPc;
+        public GameObject Instance;
+
+        public Transform[] Screws = new Transform[0];
+        public Transform Cover;
+        public Transform Battery;
+        public Transform Ram1;
+        public Transform Ram2;
+        public Renderer[] Dust = new Renderer[0];
+
+        private Vector3 coverHome;
+        private Vector3 coverSeat;
+        private Vector3 batteryHome;
+        private Vector3 coverPoint;
+        private Vector3 batteryPoint;
+        private Vector3 ramPoint0;
+        private Vector3 ramPoint1;
+        private Vector3 dustPoint;
+        private Vector3 powerPoint;
+        private bool bound;
+
+        private Vector3[] screwHomePos = new Vector3[0];
+        private Quaternion[] screwHomeRot = new Quaternion[0];
+        private Vector3 trayPoint;
+        private bool hasTray;
+        private int screwAnims;
+
+        public void Bind(RepairModel model, GameObject instance, bool isPc)
+        {
+            Model = model;
+            Instance = instance;
+            IsPc = isPc;
+
+            if (isPc)
+            {
+                Screws = CollectPrefix(instance.transform, "Screw_panel_");
+                Cover = FindDeep(instance.transform, "Side_Panel_L");
+                Ram1 = FindDeep(instance.transform, "RAM_1");
+                Ram2 = FindDeep(instance.transform, "RAM_2");
+            }
+            else
+            {
+                Screws = CollectPrefix(instance.transform, "Screw_cover_");
+                Cover = FindDeep(instance.transform, "Bottom_Cover");
+                Battery = FindDeep(instance.transform, "Battery");
+                Ram1 = FindDeep(instance.transform, "RAM_1");
+                Ram2 = FindDeep(instance.transform, "RAM_2");
+            }
+
+            if (Battery != null)
+            {
+                batteryHome = Battery.position;
+                batteryPoint = CenterOf(Battery);
+            }
+            if (Cover != null)
+            {
+                coverHome = Cover.position;
+                coverPoint = CenterOf(Cover);
+                if (IsPc) SnapPcPanelFlush(instance);
+                // A 2 mm seat offset avoids z-fighting between the removable
+                // cover and the device shell (the source of the flicker).
+                var centre = WorldBounds.center;
+                Vector3 outward = coverPoint - centre;
+                if (outward.sqrMagnitude < 0.0001f) outward = Vector3.down;
+                coverSeat = coverHome + outward.normalized * 0.0022f;
+                foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (Ram1 != null) ramPoint0 = CenterOf(Ram1);
+            if (Ram2 != null) ramPoint1 = CenterOf(Ram2);
+
+            screwHomePos = new Vector3[Screws.Length];
+            screwHomeRot = new Quaternion[Screws.Length];
+            for (int i = 0; i < Screws.Length; i++)
+            {
+                if (Screws[i] == null) continue;
+                screwHomePos[i] = Screws[i].position;
+                screwHomeRot[i] = Screws[i].rotation;
+                foreach (var r in Screws[i].GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            var dustList = new List<Renderer>();
+            foreach (var r in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.IndexOf("Dust", StringComparison.OrdinalIgnoreCase) >= 0)
+                    dustList.Add(r);
+            }
+            Dust = dustList.ToArray();
+
+            var startBounds = WorldBounds;
+            dustPoint = new Vector3(startBounds.center.x, startBounds.max.y + 0.02f, startBounds.center.z);
+            powerPoint = new Vector3(startBounds.max.x + 0.03f, startBounds.center.y, startBounds.center.z);
+
+            bound = true;
+            ApplyAll();
+        }
+
+        /// <summary>
+        /// The PC asset stores its removable side panel exploded 0.25 m along
+        /// local X for display. Local X=0 is the assembled position.
+        /// </summary>
+        private void SnapPcPanelFlush(GameObject instance)
+        {
+            Vector3 lp = Cover.localPosition;
+            lp.x = 0f;
+            Cover.localPosition = lp;
+            coverHome = Cover.position;
+            coverPoint = CenterOf(Cover);
+        }
+
+        private static Transform[] CollectPrefix(Transform root, string prefix)
+        {
+            var list = new List<Transform>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name.StartsWith(prefix, StringComparison.Ordinal))
+                    list.Add(t);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return list.ToArray();
+        }
+
+        private static Vector3 CenterOf(Transform t)
+        {
+            if (t == null) return Vector3.zero;
+            var renderers = t.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return t.position;
+            var b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            return b.center;
+        }
+
+        public static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                var r = FindDeep(t.GetChild(i), name);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        public Vector3 ScrewPoint(int i)
+        {
+            if (i >= 0 && i < Screws.Length && Screws[i] != null) return Screws[i].position;
+            return transform.position;
+        }
+
+        public Vector3 CoverPoint
+        {
+            get { return Cover != null ? coverPoint : transform.position; }
+        }
+
+        public Vector3 BatteryPoint
+        {
+            get { return Battery != null ? batteryPoint : transform.position; }
+        }
+
+        public Vector3 RamPoint(int index)
+        {
+            if (index == 0) return Ram1 != null ? ramPoint0 : transform.position;
+            return Ram2 != null ? ramPoint1 : transform.position;
+        }
+
+        public Vector3 DustPoint
+        {
+            get { return dustPoint; }
+        }
+
+        public Vector3 PowerPoint
+        {
+            get { return powerPoint; }
+        }
+
+        public Bounds WorldBounds
+        {
+            get
+            {
+                var renderers = GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length == 0) return new Bounds(transform.position, Vector3.one * 0.2f);
+                var b = renderers[0].bounds;
+                for (int i = 1; i < renderers.Length; i++)
+                {
+                    if (!renderers[i].enabled) continue;
+                    b.Encapsulate(renderers[i].bounds);
+                }
+                return b;
+            }
+        }
+
+        public void SetTray(Vector3 point)
+        {
+            trayPoint = point;
+            hasTray = true;
+            ApplyAll();
+        }
+
+        private Vector3 TraySlot(int index)
+        {
+            return trayPoint + new Vector3(
+                ((index % 4) - 1.5f) * 0.017f,
+                0f,
+                ((index / 4) - 0.5f) * 0.018f);
+        }
+
+        public void ApplyAll()
+        {
+            if (Model == null || !bound) return;
+
+            // A screw is parked in the tray once removed and returns to its
+            // home position after it is re-installed. While an animation is
+            // running its positions are owned by the coroutine.
+            for (int i = 0; i < Screws.Length; i++)
+            {
+                if (Screws[i] == null) continue;
+                bool atHome = i >= Model.ScrewsRemoved || i < Model.ScrewsInstalled;
+                Screws[i].gameObject.SetActive(true);
+                if (screwAnims > 0) continue;
+                if (atHome || !hasTray)
+                {
+                    Screws[i].position = screwHomePos[i];
+                    Screws[i].rotation = screwHomeRot[i];
+                }
+                else
+                {
+                    Screws[i].position = TraySlot(i);
+                    Screws[i].rotation = screwHomeRot[i];
+                }
+            }
+
+            if (Cover != null)
+            {
+                // Lift the lid/panel up and aside so it does not hide the parts
+                // underneath from the overhead workbench camera.
+                Vector3 aside = Model.CoverOpen
+                    ? (IsPc ? new Vector3(0.34f, 0.22f, 0f) : new Vector3(0.28f, 0.20f, 0.02f))
+                    : Vector3.zero;
+                Cover.position = Model.CoverOpen ? coverHome + aside : coverSeat;
+            }
+
+            if (Battery != null)
+            {
+                bool show = !Model.BatteryRemoved || Model.BatteryInstalled;
+                Battery.gameObject.SetActive(show);
+                if (show) Battery.position = batteryHome;
+            }
+
+            ApplyDust(Model.Dirt);
+        }
+
+        public void ApplyDust(float dirt)
+        {
+            if (Dust == null || Dust.Length == 0) return;
+            int visible = Mathf.CeilToInt(Mathf.Clamp01(dirt) * Dust.Length);
+            for (int i = 0; i < Dust.Length; i++)
+                if (Dust[i] != null) Dust[i].enabled = i < visible;
+        }
+
+        /// <summary>Spins the screw loose, lifts it and drops it into the tray.</summary>
+        public void PlayScrewRemoval(int index)
+        {
+            if (index < 0 || index >= Screws.Length || Screws[index] == null) return;
+            StartCoroutine(RemoveScrewRoutine(index));
+        }
+
+        private System.Collections.IEnumerator RemoveScrewRoutine(int index)
+        {
+            screwAnims++;
+            ApplyAll();
+
+            var t = Screws[index];
+            Vector3 from = t.position;
+            Vector3 lift = screwHomePos[index] + Vector3.up * 0.11f;
+            Vector3 to = TraySlot(index);
+            float dur = 0.5f;
+            float time = 0f;
+            while (time < dur && t != null)
+            {
+                float dt = Time.deltaTime;
+                time += dt;
+                float k = Mathf.Clamp01(time / dur);
+                Vector3 pos;
+                if (k < 0.35f)
+                {
+                    pos = Vector3.Lerp(from, lift, k / 0.35f);
+                }
+                else
+                {
+                    float q = (k - 0.35f) / 0.65f;
+                    pos = Vector3.Lerp(lift, to, q) + Vector3.up * Mathf.Sin(q * Mathf.PI) * 0.03f;
+                }
+                t.position = pos;
+                t.Rotate(0f, 900f * dt, 0f, Space.Self);
+                yield return null;
+            }
+
+            if (t != null)
+            {
+                t.position = to;
+                t.rotation = screwHomeRot[index];
+            }
+            screwAnims--;
+            ApplyAll();
+        }
+
+        /// <summary>Flies the installed screws from the tray back into their holes.</summary>
+        public void PlayScrewInstall(int count)
+        {
+            if (count <= 0) return;
+            StartCoroutine(InstallScrewRoutine(count));
+        }
+
+        private System.Collections.IEnumerator InstallScrewRoutine(int count)
+        {
+            screwAnims++;
+            ApplyAll();
+
+            for (int i = 0; i < count && i < Screws.Length; i++)
+            {
+                var t = Screws[i];
+                if (t == null) continue;
+                Vector3 from = TraySlot(i);
+                Vector3 to = screwHomePos[i];
+                float dur = 0.28f;
+                float time = 0f;
+                while (time < dur && t != null)
+                {
+                    float dt = Time.deltaTime;
+                    time += dt;
+                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / dur));
+                    Vector3 pos = Vector3.Lerp(from, to, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.05f;
+                    t.position = pos;
+                    t.Rotate(0f, -720f * dt, 0f, Space.Self);
+                    yield return null;
+                }
+                if (t != null)
+                {
+                    t.position = to;
+                    t.rotation = screwHomeRot[i];
+                }
+                yield return new WaitForSeconds(0.05f);
+            }
+
+            screwAnims--;
+            ApplyAll();
+        }
+
+        public void PulseRam(int index)
+        {
+            var t = index == 0 ? Ram1 : Ram2;
+            if (t == null) return;
+            StartCoroutine(Wiggle(t));
+        }
+
+        private System.Collections.IEnumerator Wiggle(Transform t)
+        {
+            Vector3 home = t.localPosition;
+            float time = 0f;
+            while (time < 0.35f)
+            {
+                time += Time.deltaTime;
+                float k = Mathf.Sin(Mathf.Clamp01(time / 0.35f) * Mathf.PI);
+                t.localPosition = home + new Vector3(0.015f * k, 0.02f * k, 0f);
+                yield return null;
+            }
+            t.localPosition = home;
+        }
+    }
+}

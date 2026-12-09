@@ -1,0 +1,24 @@
+# Unity generated
+Restory/Library/
+Restory/Temp/
+Restory/Obj/
+Restory/obj/
+Restory/Build/
+Restory/Logs/
+Restory/UserSettings/
+Restory/MemoryCaptures/
+Restory/Recordings/
+
+# IDE / build noise
+*.csproj
+*.sln
+*.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.idea/
