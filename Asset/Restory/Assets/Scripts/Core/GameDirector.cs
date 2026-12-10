@@ -39,6 +39,7 @@ namespace Restory
         private float endlessTimer = -1f;
         private float queueTimer = -1f;
         private float nextJobTimer = -1f;
+        private float dryTimer;
         private float benchInputLock;
 
         public void Build()
@@ -101,6 +102,7 @@ namespace Restory
             Clock.MinuteChanged += OnMinuteChanged;
             Clock.NightReached += OnNight;
             Clock.DayEnded += OnDayEnded;
+            Clock.NewDay += OnNewDay;
             State.Changed += OnStateChanged;
 
             EnterTitle();
@@ -218,13 +220,6 @@ namespace Restory
             yield return Overlay.DayCard(State.Day, GameClock.Weekday(State.Day) + ", " + Clock.TimeText());
             Overlay.Fade(false, 0.5f);
             yield return new WaitForSecondsRealtime(0.15f);
-
-            if (Clock.Minute >= GameClock.CloseMinute && State.ActiveJob == null)
-            {
-                Phase = Phase.Shop;
-                EndDay();
-                yield break;
-            }
 
             Phase = Phase.Shop;
             Room.Interactive = true;
@@ -347,7 +342,7 @@ namespace Restory
             }
             else
             {
-                nextJobTimer = ArrivalTiming.NextJobDelay(rng);
+                dryTimer = 0f;
                 StartEndlessTimer();
             }
         }
@@ -694,16 +689,44 @@ namespace Restory
         private void OnNight()
         {
             nightReached = true;
-            // Keep serving until closing time; only the light changes at dusk.
             Room.SetNight(true);
             if (AudioManager.I != null) AudioManager.I.Music("Music/theme_night_loop");
-            Hud.Toast("Hari mulai gelap. Toko masih buka sampai pukul 20:00.");
-            Hud.SetTask("Lanjutkan servis hingga pukul 20:00.");
+            Hud.Toast("Malam tiba. Toko buka sampai pukul 21:00.");
         }
 
+        /// <summary>Legacy 20:00 signal — no longer stops the endless day.</summary>
         private void OnDayEnded()
         {
-            RequestEndDay(true);
+        }
+
+        private void OnNewDay()
+        {
+            State.AdvanceDay();
+            ResetDayFlags();
+            SaveSystem.Save(State, Clock.Minute);
+            Room.SetNight(false);
+            Hud.Toast("Hari " + State.Day + " dimulai. " + State.JobsCompleted + " servis selesai sejauh ini.");
+            Hud.Refresh(State, Clock);
+        }
+
+        private void ApplyAutoShutter()
+        {
+            float hour = Clock.Hour;
+            if (DayFlowRules.ShouldAutoClose(hour) && State.ShutterOpen)
+            {
+                State.ShutterOpen = false;
+                Room.SetShutter(true);
+                Hud.Toast("Pukul 21:00 — tirai ditutup. Pekerjaan yang berjalan tetap boleh diselesaikan.");
+            }
+            else if (DayFlowRules.ShouldAutoOpen(hour) && !State.ShutterOpen &&
+                     (State.Day > 1 || State.TutorialDone))
+            {
+                State.ShutterOpen = true;
+                Room.SetShutter(false);
+                Clock.Running = true;
+                Hud.Toast("Pukul 06:00 — toko dibuka.");
+                Hud.SetTask(NextTask());
+            }
         }
 
         public void OnCloseShopClick()
@@ -714,9 +737,10 @@ namespace Restory
                 Hud.Toast("Selesaikan servis yang sedang dikerjakan dulu.");
                 return;
             }
-            Clock.Running = false;
-            Overlay.Confirm("Tutup toko sekarang?", "Ringkasan hari ini akan ditampilkan dan permainan disimpan.",
-                () => EndDayInternal(false), ResumeShopClock);
+            State.ShutterOpen = false;
+            Room.SetShutter(true);
+            Hud.Toast("Toko ditutup. Buka lagi tirai saat pelanggan datang.");
+            SaveSystem.Save(State, Clock.Minute);
         }
 
         /// <summary>Ends the day now (manual button).</summary>
@@ -870,8 +894,9 @@ namespace Restory
                     ShowPause();
                 }
 
-                if (!paused && !Overlay.HasModal && State.ShutterOpen)
+                if (!paused && !Overlay.HasModal)
                 {
+                    ApplyAutoShutter();
                     TickQueueArrivals(Time.deltaTime);
 
                     // Scripted customers take priority; they are retried if an
@@ -879,19 +904,19 @@ namespace Restory
                     if (State.Day == 1 && !State.TutorialDone && !lauraScheduled) ScheduleLaura();
                     MaybeSchedulePakWira();
 
-                    if (State.ActiveJob == null && State.EndlessUnlocked && !arrivalPending && !pendingDayEnd)
+                    if (State.ShutterOpen && State.ActiveJob == null && !arrivalPending &&
+                        DayFlowRules.CanArrive(Clock.Hour))
                     {
-                        if (nextJobTimer > 0f)
-                        {
-                            nextJobTimer -= Time.deltaTime;
-                            if (nextJobTimer <= 0f) StartEndlessTimer();
-                        }
-                        else if (endlessTimer <= 0f) StartEndlessTimer();
-                        else
-                        {
-                            endlessTimer -= Time.deltaTime;
-                            if (endlessTimer <= 0f) SpawnEndlessCustomer();
-                        }
+                        bool haveWork = State.UnpaidJob != null || State.QueuedJobs.Count > 0;
+                        dryTimer = haveWork ? 0f : dryTimer + Time.deltaTime;
+                        float rate = ArrivalSchedule.RateAtHour(Clock.Hour);
+                        if ((!haveWork && dryTimer >= 45f) ||
+                            ArrivalSchedule.ShouldSpawn(rate, Time.deltaTime, rng))
+                            SpawnEndlessCustomer();
+                    }
+                    else
+                    {
+                        dryTimer = 0f;
                     }
                 }
             }
@@ -915,21 +940,13 @@ namespace Restory
         /// </summary>
         private void TickQueueArrivals(float dt)
         {
-            if (!State.ShutterOpen) { queueTimer = -1f; return; }
-            if (State.ActiveJob == null) { queueTimer = -1f; return; }
-            if (State.QueuedJobs.Count >= GameState.MaxQueue) { queueTimer = -1f; return; }
+            if (!State.ShutterOpen) return;
+            if (State.ActiveJob == null) return;
+            if (State.QueuedJobs.Count >= GameState.MaxQueue) return;
+            if (!DayFlowRules.CanArrive(Clock.Hour)) return;
 
-            if (queueTimer < 0f)
-            {
-                queueTimer = ArrivalTiming.NextEndlessDelay(rng);
-                return;
-            }
-
-            queueTimer -= dt;
-            if (queueTimer > 0f) return;
-
-            queueTimer = ArrivalTiming.NextEndlessDelay(rng);
-            if (rng.NextDouble() < 0.6) TryQueueWalkIn();
+            float rate = ArrivalSchedule.RateAtHour(Clock.Hour) * 0.35f;
+            if (ArrivalSchedule.ShouldSpawn(rate, dt, rng)) TryQueueWalkIn();
         }
 
         private void TryQueueWalkIn()
@@ -970,15 +987,12 @@ namespace Restory
             endlessTimer = -1f;
             queueTimer = -1f;
             nextJobTimer = -1f;
+            dryTimer = 0f;
         }
 
+        /// <summary>Compatibility hook — arrivals now come from ArrivalSchedule.</summary>
         private void StartEndlessTimer()
         {
-            if (!State.EndlessUnlocked || !State.ShutterOpen) return;
-            if (State.Day == 1 && !State.TutorialDone) return;
-            if (State.ActiveJob != null) return;
-            if (endlessTimer > 0f) return;
-            endlessTimer = ArrivalTiming.NextEndlessDelay(rng);
         }
 
         private string TaskForJob()
