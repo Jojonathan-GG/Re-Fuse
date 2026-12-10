@@ -57,6 +57,14 @@ namespace Restory
 
             MaterialFixer.Apply(room, "WorkPlace");
 
+            var mat = FindDeep(roomRoot, "Mat");
+            if (mat != null)
+            {
+                var gridMat = MaterialUtil.Textured(MatPalette.GridTexture(), MatPalette.Blue);
+                foreach (var r in mat.GetComponentsInChildren<Renderer>(true))
+                    r.sharedMaterial = gridMat;
+            }
+
             BuildWindow();
             BuildLights();
             BuildParcelRoot();
