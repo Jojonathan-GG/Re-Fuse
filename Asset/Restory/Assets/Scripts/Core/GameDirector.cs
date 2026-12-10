@@ -347,7 +347,7 @@ namespace Restory
             }
             else
             {
-                nextJobTimer = 10f + (float)rng.NextDouble() * 12f;
+                nextJobTimer = ArrivalTiming.NextJobDelay(rng);
                 StartEndlessTimer();
             }
         }
@@ -921,15 +921,15 @@ namespace Restory
 
             if (queueTimer < 0f)
             {
-                queueTimer = 22f + (float)rng.NextDouble() * 18f;
+                queueTimer = ArrivalTiming.NextEndlessDelay(rng);
                 return;
             }
 
             queueTimer -= dt;
             if (queueTimer > 0f) return;
 
-            queueTimer = 22f + (float)rng.NextDouble() * 18f;
-            if (rng.NextDouble() < 0.35) TryQueueWalkIn();
+            queueTimer = ArrivalTiming.NextEndlessDelay(rng);
+            if (rng.NextDouble() < 0.6) TryQueueWalkIn();
         }
 
         private void TryQueueWalkIn()
@@ -978,7 +978,7 @@ namespace Restory
             if (State.Day == 1 && !State.TutorialDone) return;
             if (State.ActiveJob != null) return;
             if (endlessTimer > 0f) return;
-            endlessTimer = 16f + (float)rng.NextDouble() * 16f;
+            endlessTimer = ArrivalTiming.NextEndlessDelay(rng);
         }
 
         private string TaskForJob()
