@@ -17,6 +17,10 @@ namespace Restory
         private int transitionToken;
         private float pan;
         private float panTarget;
+        private Vector3 camOffset;
+        private Vector3 camOffsetVel;
+        private Vector2 camRotOffset;
+        private Vector2 camRotVel;
 
         public void Build()
         {
@@ -39,6 +43,8 @@ namespace Restory
             ShopMode = true;
             transitioning = false;
             pan = panTarget = 0f;
+            camOffset = Vector3.zero;
+            camRotOffset = Vector2.zero;
             Cam.fieldOfView = ShopFov;
             ApplyShop(0f);
         }
@@ -125,16 +131,27 @@ namespace Restory
         {
             if (!ShopMode || transitioning || Cam == null) return;
 
-            float width = Mathf.Max(1f, Screen.width);
-            float mx = Input.mousePosition.x;
-            float edge = Mathf.Min(140f, width * 0.15f);
-            float target = 0f;
-            if (mx < edge) target = -(1f - mx / edge);
-            else if (mx > width - edge) target = (1f - (width - mx) / edge);
+            float nx = Mathf.Clamp(Input.mousePosition.x / Mathf.Max(1f, Screen.width) * 2f - 1f, -1f, 1f);
+            float ny = Mathf.Clamp(Input.mousePosition.y / Mathf.Max(1f, Screen.height) * 2f - 1f, -1f, 1f);
 
-            panTarget = Mathf.Clamp(target, -1f, 1f) * MaxPanDeg;
-            pan = Mathf.Lerp(pan, panTarget, Time.deltaTime * 4f);
-            ApplyShop(pan);
+            Vector3 targetOffset = CameraPan.OffsetFor(nx, ny);
+            Vector2 targetRot = CameraPan.RotationFor(nx, ny);
+
+            float t = Time.unscaledTime;
+            targetOffset += new Vector3(
+                Mathf.PerlinNoise(t * 0.25f, 1f) - 0.5f,
+                Mathf.PerlinNoise(t * 0.25f, 2f) - 0.5f, 0f) * 0.004f;
+            targetRot += new Vector2(
+                (Mathf.PerlinNoise(t * 0.25f, 3f) - 0.5f) * 0.3f,
+                (Mathf.PerlinNoise(t * 0.25f, 4f) - 0.5f) * 0.3f);
+
+            camOffset = Vector3.SmoothDamp(camOffset, targetOffset, ref camOffsetVel, 0.25f);
+            camRotOffset = Vector2.SmoothDamp(camRotOffset, targetRot, ref camRotVel, 0.25f);
+
+            Vector3 basePos = ShopPos;
+            Quaternion baseRot = Quaternion.LookRotation((ShopPivot - basePos).normalized, Vector3.up);
+            Cam.transform.position = basePos + baseRot * camOffset;
+            Cam.transform.rotation = baseRot * Quaternion.Euler(camRotOffset.x, camRotOffset.y, 0f);
         }
     }
 }
