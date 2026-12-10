@@ -39,6 +39,7 @@ namespace Restory
         private float endlessTimer = -1f;
         private float queueTimer = -1f;
         private float nextJobTimer = -1f;
+        private float benchInputLock;
 
         public void Build()
         {
@@ -578,6 +579,7 @@ namespace Restory
             Bench.Enter(job);
             benchSuccessHandled = false;
             queueTimer = -1f;
+            benchInputLock = 0.4f;
 
             if (Bench.Model == null || Bench.Device == null)
             {
@@ -896,7 +898,10 @@ namespace Restory
             else if (Phase == Phase.Bench)
             {
                 TickQueueArrivals(Time.deltaTime);
-                if (Input.GetKeyDown(KeyCode.Escape)) LeaveBench(false);
+                if (benchInputLock > 0f) benchInputLock -= Time.deltaTime;
+                if (Input.GetKeyDown(KeyCode.Escape) &&
+                    BenchInputGuard.CanLeave(benchInputLock, benchSuccessHandled))
+                    LeaveBench(false);
             }
             else if (Phase == Phase.Browser)
             {
