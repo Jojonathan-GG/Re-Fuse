@@ -49,7 +49,7 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 
 | Action | Control |
 | --- | --- |
-| Move camera / pan in shop | Mouse at screen edges (gentle ±6° pan) |
+| Move camera / pan in shop | Mouse position (smooth ±2.5° yaw, ±0.6° pitch + subtle idle sway) |
 | Interact with desk, CRT, register, shutter, parcel | Left click |
 | Open / close the shop shutter | Click the shutter |
 | Open the computer shop | Click the CRT |
@@ -59,7 +59,10 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 | Leave the repair bench | **Esc** (or the X on the checklist card) |
 | Hint at the repair bench | **Space** |
 | Select a tool | Click a tool in the bottom tray |
-| Work on a part (screws, battery, RAM, spray, test) | Hold left mouse on the circular marker |
+| Work on dust / paste / power test | Hold left mouse on the circular marker |
+| Remove a screw | Select **Obeng** / **Obeng Listrik**, hover the bright screw, hold left mouse until the small cursor bar fills |
+| Install a screw | Drag the screw from the tray to its hole and release (one screw per drag) |
+| Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
 | Collect payment | Click the cash register |
 | Close the shop for the day | **Tutup Toko** (top-right), or wait until 20:00 |
 
@@ -71,9 +74,11 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
   immediately; physical parts arrive in a parcel the next morning.
 - **Day 2:** collect the parcel, open the shop, serve Pak Wira's dusty PC
   (clean the dust, reseat both RAM sticks, reassemble), and collect payment.
-- After Day 2, random customers arrive every 75–110 seconds. If you have no
-  spare battery, the customer supplies one and the reward is reduced by
-  Rp 90.000.
+- After Day 2, random customers keep arriving every 12–22 seconds while the shop
+  is open. Walk-ins can also leave a device in the queue (up to 3) while you work
+  at the bench; the queue badge appears at the top right. The clock keeps running
+  during bench work, and at 20:00 the day ends automatically and advances to the
+  next morning.
 
 ### Economy (Rupiah)
 
@@ -101,10 +106,11 @@ EditMode tests:
 ```powershell
 & "C:\Program Files\Unity\Hub\Editor\6000.0.67f1\Editor\Unity.exe" `
   -batchmode -nographics -projectPath "<repo>\Restory" `
-  -runTests -testPlatform EditMode `
-  -testResults "<repo>\Restory\Logs\tests.xml" `
-  -logFile "<repo>\Restory\Logs\tests.log"
+  -executeMethod Restory.EditorTools.TestRunnerShim.Run `
+  -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
+
+Expected result in `Logs/editmode-shim.log`: `TESTS 23/23`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 
@@ -114,8 +120,8 @@ Restory\Build\Restory.exe -autotest -screen-width 1600 -screen-height 900 -scree
 ```
 
 Expected last line: `AUTOTEST_OK`. Checkpoints cover title, shop, Laura dialogue,
-laptop repair, payment, browser/license, day summary, parcel, Pak Wira PC repair,
-endless job, audio loop cleanup and save/load round-trip.
+laptop repair, payment, a queued second job, browser/license, day summary, parcel,
+Pak Wira PC repair, endless job, save/load round-trip, and automatic next day.
 
 ## Project layout
 
