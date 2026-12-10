@@ -180,7 +180,7 @@ namespace Restory
                 foreach (var q in dto.queued)
                     if (q != null) s.QueuedJobs.Add(q.ToJob());
 
-            minute = Mathf.Clamp(dto.minute, GameClock.OpenMinute, GameClock.CloseMinute);
+            minute = Mathf.Clamp(dto.minute, 0, GameClock.MaxMinute);
             return s;
         }
 

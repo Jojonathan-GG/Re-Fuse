@@ -7,10 +7,15 @@ namespace Restory
     {
         public const int OpenMinute = 600;    // 10:00
         public const int NightMinute = 1080;  // 18:00
-        public const int CloseMinute = 1200;  // 20:00
+        public const int CloseMinute = 1200;  // 20:00 (legacy signal only)
+        public const int MaxMinute = 1439;    // 23:59
+
+        public static float MinutesPerRealSecond = 1f;
 
         public int Minute = OpenMinute;
         public bool Running;
+
+        public float Hour { get { return Minute / 60f; } }
 
         private float acc;
         private bool nightFired;
@@ -19,6 +24,7 @@ namespace Restory
         public event Action<int> MinuteChanged;
         public event Action NightReached;
         public event Action DayEnded;
+        public event Action NewDay;
 
         public void Reset()
         {
@@ -31,7 +37,7 @@ namespace Restory
 
         public void SetMinute(int minute)
         {
-            Minute = Mathf.Clamp(minute, 0, CloseMinute);
+            Minute = Mathf.Clamp(minute, 0, MaxMinute);
             nightFired = Minute >= NightMinute;
             dayEndFired = Minute >= CloseMinute;
         }
@@ -41,13 +47,20 @@ namespace Restory
             if (!Running) return;
             if (realSeconds <= 0f) return;
 
-            acc += realSeconds * 1.25f;
+            acc += realSeconds * MinutesPerRealSecond;
             if (acc >= 1f)
             {
                 int whole = (int)acc;
                 acc -= whole;
                 int before = Minute;
-                Minute = Mathf.Min(CloseMinute, Minute + whole);
+                Minute += whole;
+                if (Minute > MaxMinute)
+                {
+                    Minute -= MaxMinute + 1;
+                    nightFired = false;
+                    dayEndFired = false;
+                    NewDay?.Invoke();
+                }
                 if (Minute != before)
                     MinuteChanged?.Invoke(Minute);
             }
