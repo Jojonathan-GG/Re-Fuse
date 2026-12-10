@@ -72,16 +72,15 @@ namespace Restory
             float bob = Mathf.Sin(Time.unscaledTime * 2.6f) * 0.004f;
             holder.transform.position = hit + new Vector3(0.02f, 0.045f + bob, 0.02f);
 
-            float yaw = tool == "duster" ? -24f : 22f;
-            float tilt = tool == "brush" ? 70f : 78f;
+            Vector3 pose = ToolPose.RotationFor(tool);
             float spin = 0f;
             if (Input.GetMouseButton(0))
             {
                 if (tool == "screwdriver" || tool == "electric") spin = Time.unscaledTime * 520f;
-                else if (tool == "brush") yaw += Mathf.Sin(Time.unscaledTime * 7f) * 12f;
-                else if (tool == "duster") spin = Mathf.Sin(Time.unscaledTime * 9f) * 6f;
+                else if (tool == "brush") pose.y += Mathf.Sin(Time.unscaledTime * 7f) * 12f;
+                else if (tool == "duster") pose.z += Mathf.Sin(Time.unscaledTime * 9f) * 6f;
             }
-            holder.transform.rotation = Quaternion.Euler(tilt, yaw + spin, 0f);
+            holder.transform.rotation = Quaternion.Euler(pose.x, pose.y + spin, pose.z);
         }
 
         private void Ensure(string tool)
