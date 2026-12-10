@@ -16,4 +16,14 @@ Task 7: complete (commits 63fd0b3..e8292a9, tests: Unity TestRunnerShim → 22/2
 Task 8: complete (commits e8292a9..1baa943, tests: Unity TestRunnerShim → 23/23 PASS).
 Task 9: complete (commits 1baa943..ebbbf70, tests: Unity TestRunnerShim → 23/23 PASS; BUILD_OK; autotest AUTOTEST_OK; screenshots inspected).
 Pre-flight: no shared-interface conflicts beyond those ruled above.
+
+Final review (subagent, general): one Critical + three Important findings.
+Final: fixed critical out-of-order screw install/removal — ordered CanRemove/CanInstall guards in ScrewPlacements + ScrewInteraction; tests: ScrewManualTests RED→GREEN, suite 24/24.
+Final: fixed autotest coverage — AutoTest now drives screw/part debug drag hooks; AUTOTEST_OK with per-screw checkpoints.
+Final: fixed stale hints — BenchUI.NextHint/taskLine now describe hover-hold and drag-to-socket.
+Final: fixed dual controller input — BenchInputGuard claim/release arbitrates screw vs part drag; test RED→GREEN.
+Final: minor (deferred): dead helpers (RamSpec, CameraRig.SetPan, DragSocket) and plan-interface naming differences left as-is; no behavior impact.
+Final: minor (deferred): sharedMaterial.EnableKeyword("_EMISSION") mutates imported materials; harmless with default black emission, revisit if materials become shared.
+Final: minor (deferred): checklist X still calls LeaveBench(false) directly; payment is set synchronously so no data loss.
+Final review clean after fixes; workspace retained as record.
 Ruling: payment early-exit was not reproducible after the readable-texture rebuild; added a 0.4 s bench input lock + completion guard so a stray Escape cannot abandon a finished job — costs 0.4 s of ignored Escape on bench entry.
