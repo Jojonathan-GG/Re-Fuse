@@ -104,12 +104,9 @@ namespace Restory
             windowRenderer.receiveShadows = false;
 
             BuildWindowFrame();
-            AddWindowPlant(-0.72f, 0.90f, -0.40f, 1.15f);
-            AddWindowPlant(0.76f, 0.90f, -0.40f, 1.0f);
             AddHaze();
             AddDustMotes();
             AddLightShafts();
-            AddShopProps();
 
             var panel = GameObject.CreatePrimitive(PrimitiveType.Quad);
             panel.name = "ShutterPanel";
@@ -145,53 +142,6 @@ namespace Restory
             go.transform.localPosition = pos;
             go.transform.localScale = size;
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-        }
-
-        private void AddWindowPlant(float x, float y, float z, float scale)
-        {
-            var prefab = Resources.Load<GameObject>("ModelsV2/Plant");
-            if (prefab == null) return;
-            var plant = Instantiate(prefab, roomRoot);
-            plant.name = "WindowPlant";
-            MaterialFixer.ApplyV2(plant);
-            foreach (var c in plant.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            var b = Bounds(plant);
-            plant.transform.position += new Vector3(x - b.center.x, y - b.min.y, z - b.center.z);
-            plant.transform.localScale *= scale;
-        }
-
-        private void AddShopProps()
-        {
-            // Props at the edge of the desk read as foreground layers. They sit
-            // outside the bench camera frame, so they never block repair work.
-            AddProp("Soda_Can", 0.62f, 0.75f, 0.50f, 1.0f, -22f);
-            AddProp("Plant", 1.40f, 0.75f, 0.36f, 1.0f, 18f);
-            AddProp("Tip_Jar", 0.90f, 0.75f, -0.30f, 1.0f, 0f);
-            AddProp("Tool_Box", -1.55f, 1.83f, -0.40f, 0.9f, 24f);
-        }
-
-        private void AddProp(string name, float x, float y, float z, float scale, float yaw)
-        {
-            var prefab = Resources.Load<GameObject>("ModelsV2/" + name);
-            if (prefab == null) return;
-            var prop = Instantiate(prefab, roomRoot);
-            prop.name = "Prop_" + name;
-            MaterialFixer.ApplyV2(prop);
-            foreach (var c in prop.GetComponentsInChildren<Collider>(true)) Destroy(c);
-            if (Mathf.Abs(scale - 1f) > 0.001f) prop.transform.localScale *= scale;
-            prop.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-
-            var b = Bounds(prop);
-            prop.transform.position += new Vector3(
-                x - b.center.x,
-                y - b.min.y,
-                z - b.center.z);
-
-            foreach (var r in prop.GetComponentsInChildren<Renderer>(true))
-            {
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                r.receiveShadows = true;
-            }
         }
 
         private void AddLightShafts()
