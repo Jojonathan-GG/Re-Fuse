@@ -20,6 +20,7 @@ namespace Restory
         private Vector3 trayPoint;
         private BenchToolView toolView;
         private ScrewInteraction screwInteraction;
+        private PartDragController partDrag;
 
         private static readonly Vector3 MatCenter = new Vector3(0f, 0.758f, 0.18f);
 
@@ -85,6 +86,11 @@ namespace Restory
             }
             screwInteraction.Bench = this;
             screwInteraction.Device = Device;
+
+            if (partDrag == null)
+                partDrag = gameObject.AddComponent<PartDragController>();
+            partDrag.Bench = this;
+            partDrag.Device = Device;
 
             if (toolView == null)
             {

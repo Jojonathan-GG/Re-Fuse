@@ -417,23 +417,6 @@ namespace Restory
             {
                 if (!m.CoverOpenedOnce)
                 {
-                    if (m.ScrewsRemoved >= m.ScrewTotal)
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.CoverPoint,
-                            label = m.Device == "pc" ? "Buka\npanel" : "Buka\ntutup",
-                            need = 0.55f,
-                            done = () =>
-                            {
-                                m.OpenCover();
-                                dev.ApplyAll();
-                                if (AudioManager.I != null)
-                                    AudioManager.I.Sfx(m.Device == "pc" ? "SFX/pc/side_panel_slide" : "SFX/laptop/cover_clips_pop", 0.9f);
-                            }
-                        });
-                        return list;
-                    }
                     return list;
                 }
 
@@ -498,11 +481,6 @@ namespace Restory
 
                 if (tool == "hand")
                 {
-                    if (m.RamSeated < 1)
-                        list.Add(RamSpec(m, dev, 0));
-                    if (m.RamSeated < 2)
-                        list.Add(RamSpec(m, dev, 1));
-
                     if (m.CanApplyPaste() && m.Dirt <= 0.05f && director.State.Count("paste") > 0)
                     {
                         list.Add(new Spec
@@ -524,69 +502,6 @@ namespace Restory
                         });
                     }
                 }
-
-                if (m.Dirt <= 0.05f && m.RamReseated)
-                {
-                    list.Add(new Spec
-                    {
-                        world = dev.CoverPoint,
-                        label = "Pasang\npanel",
-                        need = 0.55f,
-                        done = () =>
-                        {
-                            m.CloseCover();
-                            dev.ApplyAll();
-                            if (AudioManager.I != null) AudioManager.I.Sfx("SFX/pc/side_panel_slide", 0.9f);
-                        }
-                    });
-                }
-            }
-            else
-            {
-                if (m.Fault == "battery_dead")
-                {
-                    if (!m.BatteryRemoved)
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.BatteryPoint,
-                            label = "Lepas\nbaterai",
-                            need = 0.6f,
-                            done = () =>
-                            {
-                                m.RemoveBattery();
-                                dev.ApplyAll();
-                                if (AudioManager.I != null) AudioManager.I.Sfx("SFX/laptop/battery_unclip", 0.9f);
-                            }
-                        });
-                    }
-                    else if (!m.BatteryInstalled)
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.BatteryPoint,
-                            label = "Pasang\nbaterai",
-                            need = 0.7f,
-                            done = () => InstallBattery(m, dev)
-                        });
-                    }
-                }
-
-                if (m.Fault != "battery_dead" || m.BatteryInstalled)
-                {
-                    list.Add(new Spec
-                    {
-                        world = dev.CoverPoint,
-                        label = "Pasang\ntutup",
-                        need = 0.55f,
-                        done = () =>
-                        {
-                            m.CloseCover();
-                            dev.ApplyAll();
-                            if (AudioManager.I != null) AudioManager.I.Sfx("SFX/laptop/lid_close", 0.8f);
-                        }
-                    });
-                }
             }
 
             return list;
@@ -606,6 +521,12 @@ namespace Restory
                     if (AudioManager.I != null) AudioManager.I.Sfx("SFX/components/ram_insert", 0.9f);
                 }
             };
+        }
+
+        public void InstallBatteryFromDrag()
+        {
+            if (bench == null || bench.Model == null || bench.Device == null) return;
+            InstallBattery(bench.Model, bench.Device);
         }
 
         private void InstallBattery(RepairModel m, RepairDevice dev)

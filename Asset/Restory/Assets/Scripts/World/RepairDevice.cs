@@ -20,6 +20,7 @@ namespace Restory
         private Vector3 coverHome;
         private Vector3 coverSeat;
         private Vector3 batteryHome;
+        private Vector3 batteryPark;
         private Vector3 coverPoint;
         private Vector3 batteryPoint;
         private Vector3 ramPoint0;
@@ -59,6 +60,7 @@ namespace Restory
             if (Battery != null)
             {
                 batteryHome = Battery.position;
+                batteryPark = batteryHome + new Vector3(-0.30f, 0f, 0.14f);
                 batteryPoint = CenterOf(Battery);
             }
             if (Cover != null)
@@ -213,6 +215,11 @@ namespace Restory
             return ScrewPlacements.TraySlot(index, trayPoint);
         }
 
+        public Vector3 BatteryHome { get { return batteryHome; } }
+        public Vector3 BatteryPark { get { return batteryPark; } }
+        public Vector3 RamHome(int index) { return index == 0 ? ramPoint0 : ramPoint1; }
+        public Vector3 CoverSocket { get { return coverSeat; } }
+
         public Vector3 ScrewHome(int index)
         {
             return index >= 0 && index < screwHomePos.Length ? screwHomePos[index] : transform.position;
@@ -262,9 +269,9 @@ namespace Restory
 
             if (Battery != null)
             {
-                bool show = !Model.BatteryRemoved || Model.BatteryInstalled;
-                Battery.gameObject.SetActive(show);
-                if (show) Battery.position = batteryHome;
+                bool parked = Model.BatteryRemoved && !Model.BatteryInstalled;
+                Battery.gameObject.SetActive(true);
+                Battery.position = parked ? batteryPark : batteryHome;
             }
 
             ApplyDust(Model.Dirt);
