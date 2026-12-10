@@ -199,6 +199,8 @@ namespace Restory
             }
         }
 
+        public Vector3 TrayPoint { get { return trayPoint; } }
+
         public void SetTray(Vector3 point)
         {
             trayPoint = point;
@@ -208,10 +210,19 @@ namespace Restory
 
         private Vector3 TraySlot(int index)
         {
-            return trayPoint + new Vector3(
-                ((index % 4) - 1.5f) * 0.017f,
-                0f,
-                ((index / 4) - 0.5f) * 0.018f);
+            return ScrewPlacements.TraySlot(index, trayPoint);
+        }
+
+        public Vector3 ScrewHome(int index)
+        {
+            return index >= 0 && index < screwHomePos.Length ? screwHomePos[index] : transform.position;
+        }
+
+        public int IndexOf(Transform screw)
+        {
+            for (int i = 0; i < Screws.Length; i++)
+                if (Screws[i] == screw) return i;
+            return -1;
         }
 
         public void ApplyAll()
@@ -350,6 +361,42 @@ namespace Restory
                     t.rotation = screwHomeRot[i];
                 }
                 yield return new WaitForSeconds(0.05f);
+            }
+
+            screwAnims--;
+            ApplyAll();
+        }
+
+        /// <summary>Manual install: fly one dragged screw from its current position into its hole.</summary>
+        public void PlayScrewInstallOne(int index)
+        {
+            if (index < 0 || index >= Screws.Length || Screws[index] == null) return;
+            StartCoroutine(InstallOneRoutine(index));
+        }
+
+        private System.Collections.IEnumerator InstallOneRoutine(int index)
+        {
+            screwAnims++;
+            ApplyAll();
+
+            var t = Screws[index];
+            Vector3 from = t.position;
+            Vector3 to = screwHomePos[index];
+            float dur = 0.22f;
+            float time = 0f;
+            while (time < dur && t != null)
+            {
+                float dt = Time.deltaTime;
+                time += dt;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / dur));
+                t.position = Vector3.Lerp(from, to, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 0.035f;
+                t.Rotate(0f, -720f * dt, 0f, Space.Self);
+                yield return null;
+            }
+            if (t != null)
+            {
+                t.position = to;
+                t.rotation = screwHomeRot[index];
             }
 
             screwAnims--;

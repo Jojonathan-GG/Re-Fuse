@@ -19,6 +19,7 @@ namespace Restory
         private GameObject tray;
         private Vector3 trayPoint;
         private BenchToolView toolView;
+        private ScrewInteraction screwInteraction;
 
         private static readonly Vector3 MatCenter = new Vector3(0f, 0.758f, 0.18f);
 
@@ -77,6 +78,13 @@ namespace Restory
             Device.Bind(Model, inst, isPc);
             Device.SetTray(trayPoint);
             DeviceCenter = Device.WorldBounds.center;
+
+            if (screwInteraction == null)
+            {
+                screwInteraction = gameObject.AddComponent<ScrewInteraction>();
+            }
+            screwInteraction.Bench = this;
+            screwInteraction.Device = Device;
 
             if (toolView == null)
             {

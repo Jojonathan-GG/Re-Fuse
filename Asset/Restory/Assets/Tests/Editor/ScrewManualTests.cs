@@ -1,0 +1,27 @@
+using NUnit.Framework;
+using Restory;
+using UnityEngine;
+
+public class ScrewManualTests
+{
+    [Test]
+    public void manual_install_requires_one_drag_per_screw()
+    {
+        var tray = new Vector3(0.5f, 0.8f, 0.2f);
+        Vector3 a = ScrewPlacements.TraySlot(0, tray);
+        Vector3 b = ScrewPlacements.TraySlot(1, tray);
+        Assert.AreNotEqual(a, b, "each screw has its own tray slot");
+
+        var m = RepairModel.Laptop("battery_dead");
+        m.RemoveOneScrew();
+        m.RemoveOneScrew();
+        Assert.IsTrue(ScrewPlacements.IsInTray(m, 0));
+        Assert.IsTrue(ScrewPlacements.IsInTray(m, 1));
+        Assert.IsFalse(ScrewPlacements.IsInTray(m, 2));
+
+        m.InstallScrew();
+        m.InstallScrew();
+        Assert.IsFalse(ScrewPlacements.IsInTray(m, 0));
+        Assert.IsFalse(ScrewPlacements.IsInTray(m, 1));
+    }
+}

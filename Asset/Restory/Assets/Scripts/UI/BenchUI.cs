@@ -27,6 +27,9 @@ namespace Restory
         private RectTransform noticeCard;
         private Text noticeText;
         private Coroutine noticeCo;
+        private RectTransform cursorBar;
+        private Image cursorFill;
+        private Text cursorLabel;
 
         private class MarkerView
         {
@@ -147,7 +150,40 @@ namespace Restory
             noticeText.rectTransform.offsetMax = new Vector2(-14, -4);
             noticeCard.gameObject.SetActive(false);
 
+            cursorBar = UIFactory.RoundedPanel(root, "CursorProgress", new Color(0.08f, 0.06f, 0.05f, 0.9f), 7,
+                new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero);
+            UIFactory.SetPivotKeepRect(cursorBar, new Vector2(0.5f, 1f));
+            cursorBar.sizeDelta = new Vector2(150, 34);
+            cursorFill = UIFactory.Panel(cursorBar, "Fill", new Color(1f, 0.86f, 0.35f, 0.95f),
+                new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero).GetComponent<Image>();
+            var fillRt = cursorFill.rectTransform;
+            fillRt.anchorMin = new Vector2(0, 0);
+            fillRt.anchorMax = new Vector2(0, 1);
+            fillRt.offsetMin = new Vector2(3, 3);
+            fillRt.offsetMax = new Vector2(0, -3);
+            cursorLabel = UIFactory.Label(cursorBar, "", 13, Color.white, TextAnchor.MiddleCenter);
+            UIFactory.SetFullScreen(cursorLabel.rectTransform);
+            cursorBar.gameObject.SetActive(false);
+
             canvas.gameObject.SetActive(false);
+        }
+
+        public void ShowCursorProgress(float value, string label)
+        {
+            if (cursorBar == null || !Visible) return;
+            cursorBar.gameObject.SetActive(true);
+            Vector2 local;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                root, Input.mousePosition, null, out local);
+            cursorBar.anchoredPosition = local + new Vector2(0f, -22f);
+            var rt = cursorFill.rectTransform;
+            rt.sizeDelta = new Vector2(144f * Mathf.Clamp01(value), rt.sizeDelta.y);
+            cursorLabel.text = label;
+        }
+
+        public void HideCursorProgress()
+        {
+            if (cursorBar != null) cursorBar.gameObject.SetActive(false);
         }
 
         public void Notify(string message)
@@ -230,6 +266,7 @@ namespace Restory
 
         public void Hide()
         {
+            HideCursorProgress();
             if (canvas != null) canvas.gameObject.SetActive(false);
         }
 
@@ -380,44 +417,6 @@ namespace Restory
             {
                 if (!m.CoverOpenedOnce)
                 {
-                    if (!hasScrewdriver && m.ScrewsRemoved < m.ScrewTotal)
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.ScrewPoint(0),
-                            label = "Pilih\nObeng",
-                            need = 0.30f,
-                            done = () => SelectTool("screwdriver")
-                        });
-                        return list;
-                    }
-
-                    if (m.ScrewsRemoved < m.ScrewTotal && hasScrewdriver)
-                    {
-                        for (int i = 0; i < m.ScrewTotal && i < dev.Screws.Length; i++)
-                        {
-                            if (m.screwRemoved[i]) continue;
-                            int idx = i;
-                            float need = fast ? 0.20f : 0.42f;
-                            list.Add(new Spec
-                            {
-                                world = dev.ScrewPoint(i),
-                                label = "Baut\n" + (i + 1),
-                                need = need,
-                                tick = dt => { if (dev.Screws[idx] != null) dev.Screws[idx].Rotate(Vector3.up, 720f * dt, Space.Self); },
-                                start = () => { if (AudioManager.I != null) AudioManager.I.Loop("screw", fast ? "SFX/tools/electric_screwdriver_loop" : "SFX/tools/screwdriver_turn_loop", 0.8f); },
-                                stop = () => { if (AudioManager.I != null) AudioManager.I.StopLoop("screw"); },
-                                done = () =>
-                                {
-                                    m.RemoveOneScrew();
-                                    dev.PlayScrewRemoval(idx);
-                                    if (AudioManager.I != null) AudioManager.I.Sfx("SFX/tools/screw_unscrew", 0.8f);
-                                }
-                            });
-                        }
-                        if (list.Count > 0) return list;
-                    }
-
                     if (m.ScrewsRemoved >= m.ScrewTotal)
                     {
                         list.Add(new Spec
@@ -438,22 +437,6 @@ namespace Restory
                     return list;
                 }
 
-                // Cover has been closed after the repair.
-                if (m.CanInstallScrew() && hasScrewdriver)
-                {
-                    list.Add(new Spec
-                    {
-                        world = dev.CoverPoint,
-                        label = "Pasang\nbaut",
-                        need = 0.75f,
-                        done = () =>
-                        {
-                            while (m.CanInstallScrew()) m.InstallScrew();
-                            dev.PlayScrewInstall(m.ScrewsInstalled);
-                            if (AudioManager.I != null) AudioManager.I.Sfx("SFX/tools/screw_tighten", 0.9f);
-                        }
-                    });
-                }
                 list.Add(PowerSpec(m, dev));
                 return list;
             }
