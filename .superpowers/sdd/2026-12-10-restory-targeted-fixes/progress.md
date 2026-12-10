@@ -14,4 +14,6 @@ Task 5: complete (commits 3c49394..1c2bf37, tests: Unity TestRunnerShim → 20/2
 Task 6: complete (commits 1c2bf37..63fd0b3, tests: Unity TestRunnerShim → 21/21 PASS).
 Task 7: complete (commits 63fd0b3..e8292a9, tests: Unity TestRunnerShim → 22/22 PASS).
 Task 8: complete (commits e8292a9..1baa943, tests: Unity TestRunnerShim → 23/23 PASS).
+Task 9: complete (commits 1baa943..ebbbf70, tests: Unity TestRunnerShim → 23/23 PASS; BUILD_OK; autotest AUTOTEST_OK; screenshots inspected).
+Pre-flight: no shared-interface conflicts beyond those ruled above.
 Ruling: payment early-exit was not reproducible after the readable-texture rebuild; added a 0.4 s bench input lock + completion guard so a stray Escape cannot abandon a finished job — costs 0.4 s of ignored Escape on bench entry.

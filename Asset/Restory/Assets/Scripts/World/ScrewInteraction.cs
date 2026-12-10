@@ -72,8 +72,19 @@ namespace Restory
                 return;
             }
 
+            if (!BenchInputGuard.IsFreeOr("screw"))
+            {
+                ClearHover();
+                return;
+            }
+
             int hit = RaycastScrew();
-            if (hit < 0 || hit >= Device.Screws.Length || Device.Screws[hit] == null)
+            bool removable = hit >= 0 && hit < Device.Screws.Length &&
+                             ScrewPlacements.CanRemove(model, hit);
+            bool installable = hit >= 0 && hit < Device.Screws.Length &&
+                               ScrewPlacements.CanInstall(model, hit);
+            if (hit < 0 || hit >= Device.Screws.Length || Device.Screws[hit] == null ||
+                (!removable && !installable))
             {
                 ClearHover();
                 FinishHold(false, model);
@@ -87,11 +98,11 @@ namespace Restory
                 Highlight(hovered, true);
             }
 
-            bool inTray = ScrewPlacements.IsInTray(model, hit);
             string tool = Bench.BenchHud.Tool;
             bool hasDriver = tool == "screwdriver" || tool == "electric";
 
-            if (inTray && model.CoverClosed && Input.GetMouseButtonDown(0))
+            if (installable && model.CoverClosed && Input.GetMouseButtonDown(0) &&
+                BenchInputGuard.TryClaim("screw"))
             {
                 dragging = hit;
                 dragPoint = Device.Screws[hit].position;
@@ -99,7 +110,8 @@ namespace Restory
                 return;
             }
 
-            if (!inTray && hit >= model.ScrewsRemoved && hasDriver && Input.GetMouseButtonDown(0))
+            if (removable && hasDriver && Input.GetMouseButtonDown(0) &&
+                BenchInputGuard.TryClaim("screw"))
             {
                 holding = true;
                 holdTime = 0f;
@@ -135,12 +147,13 @@ namespace Restory
         {
             if (!holding) return;
             holding = false;
+            BenchInputGuard.Release("screw");
             if (AudioManager.I != null) AudioManager.I.StopLoop("screw");
             Bench.BenchHud.HideCursorProgress();
             if (hovered >= 0 && hovered < Device.Screws.Length && Device.Screws[hovered] != null)
                 Device.Screws[hovered].rotation = holdRotation;
 
-            if (success && model != null && hovered >= model.ScrewsRemoved)
+            if (success && model != null && ScrewPlacements.CanRemove(model, hovered))
             {
                 int idx = hovered;
                 model.RemoveOneScrew();
@@ -153,7 +166,7 @@ namespace Restory
         private void DragStep(RepairModel model)
         {
             var t = Device.Screws[dragging];
-            if (t == null) { dragging = -1; return; }
+            if (t == null) { dragging = -1; BenchInputGuard.Release("screw"); return; }
 
             Plane plane = new Plane(Vector3.up, new Vector3(0f, 0.79f, 0f));
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
@@ -172,7 +185,7 @@ namespace Restory
             if (!Input.GetMouseButtonUp(0)) return;
 
             Bench.BenchHud.HideCursorProgress();
-            if (nearHole && model.CoverClosed && model.CanInstallScrew())
+            if (nearHole && model.CoverClosed && ScrewPlacements.CanInstall(model, dragging))
             {
                 model.InstallScrew();
                 Device.PlayScrewInstallOne(dragging);
@@ -183,7 +196,29 @@ namespace Restory
                 t.position = ScrewPlacements.TraySlot(dragging, Device.TrayPoint);
             }
             dragging = -1;
+            BenchInputGuard.Release("screw");
             ClearHover();
+        }
+
+        /// <summary>Test/debug hook: simulate dragging one screw out, in order.</summary>
+        public bool DebugRemove(int index)
+        {
+            var m = Bench == null ? null : Bench.Model;
+            if (m == null || Device == null || !ScrewPlacements.CanRemove(m, index)) return false;
+            m.RemoveOneScrew();
+            Device.PlayScrewRemoval(index);
+            return true;
+        }
+
+        /// <summary>Test/debug hook: simulate dragging one screw in, in order.</summary>
+        public bool DebugInstall(int index)
+        {
+            var m = Bench == null ? null : Bench.Model;
+            if (m == null || Device == null || !m.CoverClosed ||
+                !ScrewPlacements.CanInstall(m, index)) return false;
+            m.InstallScrew();
+            Device.PlayScrewInstallOne(index);
+            return true;
         }
 
         private void Rebuild()

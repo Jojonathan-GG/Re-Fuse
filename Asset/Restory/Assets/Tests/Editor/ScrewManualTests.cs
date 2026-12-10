@@ -23,5 +23,11 @@ public class ScrewManualTests
         m.InstallScrew();
         Assert.IsFalse(ScrewPlacements.IsInTray(m, 0));
         Assert.IsFalse(ScrewPlacements.IsInTray(m, 1));
+
+        Assert.IsFalse(ScrewPlacements.CanInstall(m, 0), "the same screw cannot be installed twice");
+        Assert.IsFalse(ScrewPlacements.CanInstall(m, 1), "the same screw cannot be installed twice");
+        Assert.IsTrue(ScrewPlacements.CanInstall(m, 2), "installs continue in order");
+        Assert.IsFalse(ScrewPlacements.CanRemove(m, 0));
+        Assert.IsTrue(ScrewPlacements.CanRemove(m, 2), "only the next screw may be removed");
     }
 }

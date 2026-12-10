@@ -8,6 +8,8 @@ namespace Restory
         public RepairDevice Device;
         public RepairModel Model;
         public BenchUI BenchHud;
+        public ScrewInteraction Screws { get { return screwInteraction; } }
+        public PartDragController Parts { get { return partDrag; } }
         public Action Changed;
         public Vector3 DeviceCenter { get; private set; }
 

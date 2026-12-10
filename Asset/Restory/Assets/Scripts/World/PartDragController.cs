@@ -60,6 +60,12 @@ namespace Restory
                 return;
             }
 
+            if (!BenchInputGuard.IsFreeOr("part"))
+            {
+                ClearHover();
+                return;
+            }
+
             int hit = RaycastPart();
             if (hit < 0)
             {
@@ -75,7 +81,7 @@ namespace Restory
             }
 
             Bench.BenchHud.ShowCursorProgress(1f, "Seret " + Label(ids[hovered]));
-            if (Input.GetMouseButtonDown(0))
+            if (Input.GetMouseButtonDown(0) && BenchInputGuard.TryClaim("part"))
             {
                 dragging = hit;
                 dragPoint = PartTransform(hit).position;
@@ -85,7 +91,7 @@ namespace Restory
         private void DragStep()
         {
             var t = PartTransform(dragging);
-            if (t == null) { dragging = -1; return; }
+            if (t == null) { dragging = -1; BenchInputGuard.Release("part"); return; }
 
             Plane plane = new Plane(Vector3.up, new Vector3(0f, 0.79f, 0f));
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
@@ -105,6 +111,7 @@ namespace Restory
 
             ApplyDrop(dragging, near);
             dragging = -1;
+            BenchInputGuard.Release("part");
             Bench.BenchHud.HideCursorProgress();
             ClearHover();
         }
@@ -113,6 +120,7 @@ namespace Restory
         {
             var m = Bench.Model;
             string id = ids[index];
+            if (!PartDragResolver.IsKnownPart(id)) return;
             switch (id)
             {
                 case "battery":
@@ -130,6 +138,55 @@ namespace Restory
             }
             Device.ApplyAll();
             if (AudioManager.I != null) AudioManager.I.Sfx("SFX/shop/counter_knock", 0.6f);
+        }
+
+        /// <summary>Test/debug hook: simulate dragging a part out of its socket.</summary>
+        public bool DebugRemove(string partId)
+        {
+            var m = Bench == null ? null : Bench.Model;
+            if (m == null || Device == null) return false;
+            switch (partId)
+            {
+                case "battery":
+                    if (!m.CanRemoveBattery()) return false;
+                    m.RemoveBattery();
+                    break;
+                case "cover":
+                    if (m.CoverOpen || m.ScrewsRemoved < m.ScrewTotal) return false;
+                    m.OpenCover();
+                    break;
+                default: return false;
+            }
+            Device.ApplyAll();
+            return true;
+        }
+
+        /// <summary>Test/debug hook: simulate dragging a part onto its socket.</summary>
+        public bool DebugInstall(string partId)
+        {
+            var m = Bench == null ? null : Bench.Model;
+            if (m == null || Device == null) return false;
+            switch (partId)
+            {
+                case "battery":
+                    if (!m.CanInstallBattery()) return false;
+                    if (Bench.BenchHud != null) Bench.BenchHud.InstallBatteryFromDrag();
+                    else { m.InstallBattery(); Device.ApplyAll(); }
+                    break;
+                case "ram0":
+                case "ram1":
+                    if (!m.CanReseatRam()) return false;
+                    m.ReseatRam();
+                    Device.ApplyAll();
+                    break;
+                case "cover":
+                    if (!m.CoverOpen) return false;
+                    m.CloseCover();
+                    Device.ApplyAll();
+                    break;
+                default: return false;
+            }
+            return true;
         }
 
         private void Rebuild()

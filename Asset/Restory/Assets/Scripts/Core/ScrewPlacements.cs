@@ -17,5 +17,16 @@ namespace Restory
         {
             return model != null && index >= model.ScrewsInstalled && index < model.ScrewsRemoved;
         }
+
+        /// <summary>Screws must be removed and installed one by one in order.</summary>
+        public static bool CanRemove(RepairModel model, int index)
+        {
+            return model != null && index == model.ScrewsRemoved;
+        }
+
+        public static bool CanInstall(RepairModel model, int index)
+        {
+            return model != null && index == model.ScrewsInstalled;
+        }
     }
 }

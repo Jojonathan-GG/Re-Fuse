@@ -59,24 +59,26 @@ namespace Restory
 
             if (laptop != null && laptopDev != null)
             {
-                for (int i = 0; i < laptop.ScrewTotal; i++) laptop.RemoveOneScrew();
+                for (int i = 0; i < laptop.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugRemove(i),
+                        "LAPTOP_SCREW_REMOVE_" + i);
                 laptopDev.ApplyAll();
-                laptop.OpenCover();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "LAPTOP_COVER_REMOVE");
                 laptopDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("05_inside");
                 Check(laptop.CoverOpen, "LAPTOP_COVER_OPEN");
 
-                laptop.RemoveBattery();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("battery"), "LAPTOP_BATTERY_REMOVE");
                 laptopDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.2f);
 
-                if (director.State.Count("battery") > 0) director.State.ConsumeItem("battery");
-                laptop.InstallBattery();
-                laptopDev.ApplyAll();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("battery"), "LAPTOP_BATTERY_INSTALL");
 
-                laptop.CloseCover();
-                for (int i = 0; i < laptop.ScrewTotal; i++) laptop.InstallScrew();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("cover"), "LAPTOP_COVER_INSTALL");
+                for (int i = 0; i < laptop.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugInstall(i),
+                        "LAPTOP_SCREW_INSTALL_" + i);
                 laptopDev.ApplyAll();
 
                 string why;
@@ -159,9 +161,11 @@ namespace Restory
 
             if (pc != null && pcDev != null)
             {
-                for (int i = 0; i < pc.ScrewTotal; i++) pc.RemoveOneScrew();
+                for (int i = 0; i < pc.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugRemove(i),
+                        "PC_SCREW_REMOVE_" + i);
                 pcDev.ApplyAll();
-                pc.OpenCover();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "PC_COVER_REMOVE");
                 pcDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("09_pc_open");
@@ -169,10 +173,12 @@ namespace Restory
                 pc.Spray(6f);
                 pc.Brush(6f);
                 pcDev.ApplyDust(pc.Dirt);
-                pc.ReseatRam();
-                pc.ReseatRam();
-                pc.CloseCover();
-                for (int i = 0; i < pc.ScrewTotal; i++) pc.InstallScrew();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram0"), "PC_RAM_0");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram1"), "PC_RAM_1");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("cover"), "PC_COVER_INSTALL");
+                for (int i = 0; i < pc.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugInstall(i),
+                        "PC_SCREW_INSTALL_" + i);
                 pcDev.ApplyAll();
 
                 string why;
@@ -247,25 +253,47 @@ namespace Restory
         {
             if (m == null || dev == null) return;
 
-            for (int i = 0; i < m.ScrewTotal; i++) m.RemoveOneScrew();
-            m.OpenCover();
+            for (int i = 0; i < m.ScrewTotal; i++)
+                if (director.Bench.Screws != null) director.Bench.Screws.DebugRemove(i);
+                else m.RemoveOneScrew();
+            if (director.Bench.Parts != null) director.Bench.Parts.DebugRemove("cover");
+            else m.OpenCover();
             dev.ApplyAll();
 
             if (m.Device == "pc")
             {
                 m.Spray(8f);
                 m.Brush(8f);
-                m.ReseatRam();
-                m.ReseatRam();
+                if (director.Bench.Parts != null)
+                {
+                    director.Bench.Parts.DebugInstall("ram0");
+                    director.Bench.Parts.DebugInstall("ram1");
+                }
+                else
+                {
+                    m.ReseatRam();
+                    m.ReseatRam();
+                }
             }
             else
             {
-                m.RemoveBattery();
-                m.InstallBattery();
+                if (director.Bench.Parts != null)
+                {
+                    director.Bench.Parts.DebugRemove("battery");
+                    director.Bench.Parts.DebugInstall("battery");
+                }
+                else
+                {
+                    m.RemoveBattery();
+                    m.InstallBattery();
+                }
             }
 
-            m.CloseCover();
-            while (m.CanInstallScrew()) m.InstallScrew();
+            if (director.Bench.Parts != null) director.Bench.Parts.DebugInstall("cover");
+            else m.CloseCover();
+            for (int i = 0; i < m.ScrewTotal; i++)
+                if (director.Bench.Screws != null) director.Bench.Screws.DebugInstall(i);
+                else m.InstallScrew();
             dev.ApplyAll();
 
             string why;

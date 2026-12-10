@@ -78,7 +78,8 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
   is open. Walk-ins can also leave a device in the queue (up to 3) while you work
   at the bench; the queue badge appears at the top right. The clock keeps running
   during bench work, and at 20:00 the day ends automatically and advances to the
-  next morning.
+  next morning. If a device is still on the bench at 20:00, the day closes as soon
+  as that service is finished.
 
 ### Economy (Rupiah)
 
@@ -110,7 +111,7 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 23/23`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 24/24`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 

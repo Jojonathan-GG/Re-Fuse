@@ -398,7 +398,7 @@ namespace Restory
             if (titleText != null)
                 titleText.text = (bench.Device != null && bench.Device.IsPc) ? "Servis PC" : "Servis Laptop";
 
-            taskLine.text = "Seret = putar · Scroll = zoom\nEsc = keluar · Spasi = petunjuk";
+            taskLine.text = "Obeng: tahan baut yang menyala · Drag: pasang bagian\nEsc = keluar · Spasi = petunjuk";
         }
 
         private List<Spec> BuildSpecs()
@@ -626,22 +626,22 @@ namespace Restory
         {
             if (!m.CoverOpenedOnce)
             {
-                if (m.ScrewsRemoved < m.ScrewTotal) return "Putar semua baut dengan obeng (tahan klik).";
-                return "Buka tutup perangkat dengan tangan.";
+                if (m.ScrewsRemoved < m.ScrewTotal) return "Pilih obeng, arahkan ke baut yang menyala, tahan klik sampai penuh.";
+                return "Seret tutup perangkat menjauh dari meja.";
             }
             if (m.Device == "pc")
             {
                 if (m.Dirt > 0.05f) return "Pilih Duster atau Sikat, lalu tahan di titik debu.";
-                if (!m.RamReseated) return "Pilih Tangan, lalu pasang ulang kedua modul RAM.";
-                if (!m.CoverClosed) return "Pasang panel samping kembali.";
-                if (m.ScrewsInstalled < m.ScrewTotal) return "Pasang baut panel dengan obeng.";
+                if (!m.RamReseated) return "Seret modul RAM ke soketnya satu per satu.";
+                if (!m.CoverClosed) return "Seret panel samping kembali ke soketnya.";
+                if (m.ScrewsInstalled < m.ScrewTotal) return "Seret baut dari nampan ke lubangnya satu per satu.";
             }
             else
             {
-                if (m.Fault == "battery_dead" && !m.BatteryRemoved) return "Lepas baterai lama dengan tangan.";
-                if (m.Fault == "battery_dead" && !m.BatteryInstalled) return "Pasang baterai cadangan.";
-                if (!m.CoverClosed) return "Pasang kembali tutup bawah.";
-                if (m.ScrewsInstalled < 4) return "Pasang baut dengan obeng.";
+                if (m.Fault == "battery_dead" && !m.BatteryRemoved) return "Seret baterai lama menjauh dari soketnya.";
+                if (m.Fault == "battery_dead" && !m.BatteryInstalled) return "Seret baterai cadangan ke soketnya.";
+                if (!m.CoverClosed) return "Seret tutup bawah kembali ke soketnya.";
+                if (m.ScrewsInstalled < 4) return "Seret baut dari nampan ke lubangnya satu per satu.";
             }
             return "Tekan Uji Nyala.";
         }

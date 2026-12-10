@@ -9,9 +9,14 @@ namespace Restory
             return Vector3.Distance(point, socket) <= radius;
         }
 
+        public static bool IsKnownPart(string partId)
+        {
+            return partId == "battery" || partId.StartsWith("ram") || partId == "cover";
+        }
+
         public static bool CanInstall(string partId, bool nearSocket)
         {
-            return nearSocket && (partId == "battery" || partId.StartsWith("ram") || partId == "cover");
+            return nearSocket && IsKnownPart(partId);
         }
     }
 }
