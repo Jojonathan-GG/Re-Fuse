@@ -60,6 +60,8 @@ namespace Restory
             roomGo.transform.SetParent(transform, false);
             Room = roomGo.AddComponent<RoomView>();
             Room.Cam = Rig.Cam;
+            Room.State = State;
+            Room.Clock = Clock;
             Room.Build(OnWorldClick);
             Room.onHover = OnHover;
 

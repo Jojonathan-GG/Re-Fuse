@@ -14,6 +14,8 @@ namespace Restory
         public Action<string> onClick;
         public Action<string> onHover;
         public ParcelProp Parcel;
+        public GameState State;
+        public GameClock Clock;
         public Vector3 RegisterPoint { get; private set; }
 
         private Transform roomRoot;
@@ -31,6 +33,8 @@ namespace Restory
         private readonly DayNightBackdrop backdrop = new DayNightBackdrop();
         private readonly List<Pedestrian> pedestrians = new List<Pedestrian>();
         private SpriteRenderer customerPortrait;
+        private TextMesh clockMesh;
+        private TextMesh moneyMesh;
 
         private class Pedestrian
         {
@@ -66,6 +70,7 @@ namespace Restory
             foreach (var l in room.GetComponentsInChildren<Light>(true)) Destroy(l.gameObject);
 
             MaterialFixer.Apply(room, "WorkPlace");
+            SetupWorkplaceOverlays();
 
             var mat = FindDeep(roomRoot, "Mat");
             if (mat != null)
@@ -95,6 +100,49 @@ namespace Restory
             Parcel = pgo.AddComponent<ParcelProp>();
             Parcel.Build(onClick);
             Parcel.Show(false);
+        }
+
+        private void SetupWorkplaceOverlays()
+        {
+            var fakeClock = FindDeep(roomRoot, "Time");
+            clockMesh = ReplaceText(fakeClock, "ClockText", new Color(0.25f, 1f, 0.55f), 0.028f);
+
+            var fakePrice = FindDeep(roomRoot, "Price");
+            moneyMesh = ReplaceText(fakePrice, "MoneyText", new Color(1f, 0.82f, 0.35f), 0.024f);
+
+            var doubleShutter = FindDeep(roomRoot, "Shutter_Blind");
+            if (doubleShutter != null)
+                foreach (var r in doubleShutter.GetComponentsInChildren<Renderer>(true))
+                    r.enabled = false;
+        }
+
+        private TextMesh ReplaceText(Transform source, string name, Color color, float size)
+        {
+            if (source == null) return null;
+            foreach (var r in source.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+
+            var go = new GameObject(name);
+            go.transform.SetParent(roomRoot, false);
+            go.transform.position = source.position;
+            go.transform.rotation = Quaternion.identity;
+            var mesh = go.AddComponent<TextMesh>();
+            mesh.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mesh.fontSize = 48;
+            mesh.characterSize = size;
+            mesh.color = color;
+            mesh.anchor = TextAnchor.MiddleCenter;
+            mesh.alignment = TextAlignment.Center;
+            return mesh;
+        }
+
+        public void UpdateWorkplaceNumbers()
+        {
+            if (clockMesh != null)
+                clockMesh.text = Clock != null ? Clock.TimeText() : "10:00";
+            if (moneyMesh != null)
+                moneyMesh.text = State != null
+                    ? "Rp " + State.Money.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+                    : "Rp 1,200,000";
         }
 
         private void BuildWindow()
@@ -298,6 +346,7 @@ namespace Restory
             if (backdrop != null && windowRenderer != null)
                 backdrop.Apply(hour24, windowRenderer, windowDir);
 
+            UpdateWorkplaceNumbers();
             float n = DayNightCurve.Night(hour24);
             int active = Mathf.RoundToInt(Mathf.Lerp(8f, 2f, n));
             Color tint = Color.Lerp(new Color(0.84f, 0.64f, 0.49f, 0.9f),
