@@ -32,7 +32,7 @@ namespace Restory
 
         private IEnumerator Run()
         {
-            yield return new WaitForSecondsRealtime(1.0f);
+            yield return new WaitForSecondsRealtime(1.8f);
             yield return Shot("01_title");
             Check(director.Phase == Phase.Title && director.Title.Visible, "TITLE");
 

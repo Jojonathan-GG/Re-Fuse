@@ -14,6 +14,7 @@ namespace Restory
     /// it up; hold with a driver to remove it, or drag a screw from the tray back
     /// into its hole one at a time.
     /// </summary>
+    [DefaultExecutionOrder(100)]
     public class ScrewInteraction : MonoBehaviour
     {
         public BenchView Bench;
@@ -51,6 +52,7 @@ namespace Restory
                 !Bench.BenchHud.Visible)
             {
                 ClearHover();
+                foreach (var h in heads) if (h != null) h.gameObject.SetActive(false);
                 return;
             }
 

@@ -85,6 +85,15 @@ namespace Restory
             Device.SetTray(trayPoint);
             DeviceCenter = Device.WorldBounds.center;
 
+            var body = current.AddComponent<BoxCollider>();
+            var bb = Device.WorldBounds;
+            Vector3 scale = current.transform.lossyScale;
+            body.center = current.transform.InverseTransformPoint(bb.center);
+            body.size = new Vector3(
+                bb.size.x / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+                bb.size.y / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
+                bb.size.z / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+
             if (placer == null) placer = gameObject.AddComponent<DevicePlacer>();
             placer.Init(this, current.transform, currentJob);
 

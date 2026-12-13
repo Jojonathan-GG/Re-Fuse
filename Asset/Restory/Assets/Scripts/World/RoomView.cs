@@ -150,7 +150,7 @@ namespace Restory
                 clockMesh.text = Clock != null ? Clock.TimeText() : "10:00";
             if (moneyMesh != null)
                 moneyMesh.text = State != null
-                    ? "Rp " + State.Money.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+                    ? "Rp " + State.Money.ToString("N0", new System.Globalization.CultureInfo("id-ID"))
                     : "Rp 1,200,000";
         }
 

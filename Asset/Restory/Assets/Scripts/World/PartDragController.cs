@@ -8,6 +8,7 @@ namespace Restory
     /// Grab a loose component with the left mouse button and drop it onto its
     /// socket to install it, or away from the socket to remove it.
     /// </summary>
+    [DefaultExecutionOrder(100)]
     public class PartDragController : MonoBehaviour
     {
         public BenchView Bench;
@@ -173,6 +174,9 @@ namespace Restory
             var m = Bench.Model;
             string id = ids[index];
             if (!PartDragResolver.IsKnownPart(id)) return;
+            var t = PartTransform(index);
+            Vector3 dropPos = t != null ? t.position : Vector3.zero;
+            Quaternion dropRot = t != null ? t.rotation : Quaternion.identity;
             bool installed = false;
             switch (id)
             {
@@ -191,11 +195,14 @@ namespace Restory
             }
             Device.ApplyAll();
 
-            var t = PartTransform(index);
-            if (!installed && t != null)
+            var t2 = t;
+            if (t2 == null) t2 = PartTransform(index);
+            if (!installed && t2 != null)
             {
-                JobPlacement.StorePart(Bench.Job, id, t.position, t.rotation);
-                StartCoroutine(Settle(t));
+                t2.position = dropPos;
+                t2.rotation = dropRot;
+                JobPlacement.StorePart(Bench.Job, id, dropPos, dropRot);
+                StartCoroutine(Settle(t2));
             }
             else
             {

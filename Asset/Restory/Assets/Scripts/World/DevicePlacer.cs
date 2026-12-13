@@ -3,6 +3,7 @@ using UnityEngine.EventSystems;
 
 namespace Restory
 {
+    [DefaultExecutionOrder(200)]
     /// <summary>
     /// Lets the player slide and yaw the whole device on the cutting mat.
     /// Placement is stored on the RepairJob for this bench session only.
@@ -37,14 +38,15 @@ namespace Restory
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
             if (!BenchInputGuard.IsFreeOr("device")) return;
 
-            if (Input.GetMouseButtonDown(0) && !dragging && !rotating)
+            bool overDevice = HitDeviceBody();
+            if (Input.GetMouseButtonDown(0) && overDevice && !dragging && !rotating)
             {
                 BenchInputGuard.TryClaim("device");
                 dragging = true;
                 Vector3 p;
                 if (PlanePoint(out p)) grabOffset = Root.position - p;
             }
-            if (Input.GetMouseButtonDown(1) && !dragging && !rotating)
+            if (Input.GetMouseButtonDown(1) && overDevice && !dragging && !rotating)
             {
                 BenchInputGuard.TryClaim("device");
                 rotating = true;
@@ -71,6 +73,22 @@ namespace Restory
                 Root.rotation = Quaternion.Euler(0f, yaw, 0f) * baseRotation;
                 if (!Input.GetMouseButton(1)) End();
             }
+        }
+
+        private bool HitDeviceBody()
+        {
+            var cam = Camera.main;
+            if (cam == null || Root == null) return false;
+            var hits = Physics.RaycastAll(cam.ScreenPointToRay(Input.mousePosition), 5f);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var c = hits[i].collider;
+                if (c == null || c.isTrigger) continue;
+                if (c.GetComponent<ScrewHandle>() != null || c.GetComponent<PartHandle>() != null)
+                    return false;
+                if (c.transform.IsChildOf(Root)) return true;
+            }
+            return false;
         }
 
         private bool PlanePoint(out Vector3 point)
