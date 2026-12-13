@@ -78,6 +78,9 @@ namespace Restory
                 var gridMat = MaterialUtil.Textured(MatPalette.GridTexture(), MatPalette.Blue);
                 foreach (var r in mat.GetComponentsInChildren<Renderer>(true))
                     r.sharedMaterial = gridMat;
+                var matCol = mat.GetComponent<BoxCollider>();
+                if (matCol == null) matCol = mat.gameObject.AddComponent<BoxCollider>();
+                matCol.isTrigger = false;
             }
 
             BuildWindow();
@@ -109,6 +112,12 @@ namespace Restory
 
             var fakePrice = FindDeep(roomRoot, "Price");
             moneyMesh = ReplaceText(fakePrice, "MoneyText", new Color(1f, 0.82f, 0.35f), 0.024f);
+            var display = FindDeep(roomRoot, "Display_Box");
+            if (display != null && moneyMesh != null)
+            {
+                moneyMesh.transform.position = display.position + new Vector3(0f, 0f, 0.012f);
+                moneyMesh.characterSize = 0.012f;
+            }
 
             var doubleShutter = FindDeep(roomRoot, "Shutter_Blind");
             if (doubleShutter != null)
@@ -142,6 +151,12 @@ namespace Restory
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;
             return mesh;
+        }
+
+        public void SetWorldLabelsVisible(bool visible)
+        {
+            if (clockMesh != null) clockMesh.gameObject.SetActive(visible);
+            if (moneyMesh != null) moneyMesh.gameObject.SetActive(visible);
         }
 
         public void UpdateWorkplaceNumbers()
@@ -301,13 +316,13 @@ namespace Restory
                 sr.sortingOrder = i % 2;
                 float x = -1.05f + i * 0.27f;
                 float z = i % 2 == 0 ? -1.42f : -1.24f;
-                go.transform.localPosition = new Vector3(x, 1.22f + (i % 3) * 0.02f, z);
-                go.transform.localScale = Vector3.one * (i % 2 == 0 ? 0.16f : 0.20f);
+                go.transform.localPosition = new Vector3(x, 1.02f, z);
+                go.transform.localScale = Vector3.one * (i % 2 == 0 ? 0.28f : 0.34f);
                 pedestrians.Add(new Pedestrian
                 {
                     transform = go.transform,
                     renderer = sr,
-                    speed = 0.05f + (i % 4) * 0.025f
+                    speed = 0.025f + (i % 4) * 0.012f
                 });
             }
         }
@@ -369,6 +384,7 @@ namespace Restory
                 pos.x += p.speed * dt * (i % 2 == 0 ? 1f : -1f);
                 if (pos.x > 1.2f) pos.x = -1.2f;
                 if (pos.x < -1.2f) pos.x = 1.2f;
+                pos.y = 1.02f + Mathf.Sin(pos.x * 1.6f) * 0.015f;
                 p.transform.localPosition = pos;
                 p.renderer.color = tint;
             }

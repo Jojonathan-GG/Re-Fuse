@@ -63,8 +63,8 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 | Remove a screw | Select **Obeng**, hover the bright screw head, hold left mouse (~0,6 dtk) |
 | Install a screw | Drag the screw from anywhere on the mat to its hole and release |
 | Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
-| Move / rotate the device | Drag left on the mat to move, right-drag to yaw; position stays until you leave the bench |
-| Move / rotate loose parts and screws | Drag left to place freely, right-drag to rotate |
+| Move / rotate loose parts and screws | Right-drag or left-drag to place freely |
+| Rotate the device | Hold **R** + right-drag (full 360° XYZ; Shift adds roll). Device stays on the mat |
 | Collect payment | Click the cash register |
 | Close the shop for the day | **Tutup Toko** (top-right), or wait until 20:00 |
 

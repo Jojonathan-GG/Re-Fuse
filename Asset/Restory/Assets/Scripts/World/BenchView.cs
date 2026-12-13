@@ -72,8 +72,6 @@ namespace Restory
                 MatCenter.y - b.min.y + 0.0012f,
                 MatCenter.z - b.center.z);
             current.transform.position += delta;
-            if (currentJob != null) JobPlacement.ApplyDevice(currentJob, current.transform);
-
             b = GetBounds(inst);
             DeviceCenter = b.center;
 

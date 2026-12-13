@@ -5,8 +5,8 @@ namespace Restory
 {
     [DefaultExecutionOrder(200)]
     /// <summary>
-    /// Lets the player slide and yaw the whole device on the cutting mat.
-    /// Placement is stored on the RepairJob for this bench session only.
+    /// Device rotation only: hold R plus right mouse and drag for full 360°
+    /// XYZ rotation. The device never leaves its mat position.
     /// </summary>
     public class DevicePlacer : MonoBehaviour
     {
@@ -14,22 +14,17 @@ namespace Restory
         public Transform Root;
         public RepairJob Job;
 
-        private Quaternion baseRotation;
-        private bool dragging;
+        private Vector3 lockedPosition;
+        private Vector2 lastMouse;
         private bool rotating;
-        private Vector2 startMouse;
-        private Quaternion startRotation;
-        private Vector3 grabOffset;
-
-        private const float MinX = -0.60f, MaxX = 0.60f;
-        private const float MinZ = -0.11f, MaxZ = 0.47f;
 
         public void Init(BenchView bench, Transform root, RepairJob job)
         {
             Bench = bench;
             Root = root;
             Job = job;
-            baseRotation = root.rotation;
+            lockedPosition = root.position;
+            if (job != null && job.HasPlacement) root.rotation = job.DeviceRot;
         }
 
         private void Update()
@@ -38,39 +33,30 @@ namespace Restory
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
             if (!BenchInputGuard.IsFreeOr("device")) return;
 
-            bool overDevice = HitDeviceBody();
-            if (Input.GetMouseButtonDown(0) && overDevice && !dragging && !rotating)
+            bool rotateKey = Input.GetKey(KeyCode.R);
+            if (!rotateKey)
             {
-                BenchInputGuard.TryClaim("device");
-                dragging = true;
-                Vector3 p;
-                if (PlanePoint(out p)) grabOffset = Root.position - p;
+                if (rotating) End();
+                return;
             }
-            if (Input.GetMouseButtonDown(1) && overDevice && !dragging && !rotating)
+
+            if (Input.GetMouseButtonDown(1) && HitDeviceBody() && !rotating)
             {
                 BenchInputGuard.TryClaim("device");
                 rotating = true;
-                startMouse = Input.mousePosition;
-                startRotation = Root.rotation;
+                lastMouse = Input.mousePosition;
             }
 
-            if (dragging)
+            if (rotating)
             {
-                Vector3 p;
-                if (PlanePoint(out p))
-                {
-                    p += grabOffset;
-                    p.x = Mathf.Clamp(p.x, MinX, MaxX);
-                    p.z = Mathf.Clamp(p.z, MinZ, MaxZ);
-                    p.y = 0.758f;
-                    Root.position = p;
-                }
-                if (!Input.GetMouseButton(0)) End();
-            }
-            else if (rotating)
-            {
-                float yaw = (Input.mousePosition.x - startMouse.x) * 0.25f;
-                Root.rotation = Quaternion.Euler(0f, yaw, 0f) * baseRotation;
+                Vector2 now = Input.mousePosition;
+                Vector2 delta = now - lastMouse;
+                lastMouse = now;
+
+                float roll = Input.GetKey(KeyCode.LeftShift) ? delta.x * 0.4f : 0f;
+                Root.rotation = Quaternion.Euler(delta.y * 0.4f, delta.x * 0.4f, roll) * Root.rotation;
+                Root.position = lockedPosition;
+
                 if (!Input.GetMouseButton(1)) End();
             }
         }
@@ -91,24 +77,11 @@ namespace Restory
             return false;
         }
 
-        private bool PlanePoint(out Vector3 point)
-        {
-            var cam = Camera.main;
-            if (cam == null) { point = Root.position; return false; }
-            Plane plane = new Plane(Vector3.up, new Vector3(0f, 0.79f, 0f));
-            Ray ray = cam.ScreenPointToRay(Input.mousePosition);
-            float enter;
-            if (!plane.Raycast(ray, out enter)) { point = Root.position; return false; }
-            point = ray.GetPoint(enter);
-            return true;
-        }
-
         private void End()
         {
-            dragging = false;
             rotating = false;
             BenchInputGuard.Release("device");
-            if (Job != null) JobPlacement.StoreDevice(Job, Root.position, Root.rotation);
+            if (Job != null) JobPlacement.StoreDevice(Job, lockedPosition, Root.rotation);
         }
     }
 }

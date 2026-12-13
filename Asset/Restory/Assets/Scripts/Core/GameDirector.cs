@@ -571,6 +571,7 @@ namespace Restory
             paused = false;
             Room.Interactive = false;
             Room.SetTooltip(null);
+            Room.SetWorldLabelsVisible(false);
             Hud.ShowCloseShop(false);
             Hud.SetVisible(false);
             Bench.Enter(job);
@@ -631,6 +632,7 @@ namespace Restory
 
             Phase = Phase.Shop;
             Room.Interactive = true;
+            Room.SetWorldLabelsVisible(true);
             Hud.SetVisible(true);
             Hud.ShowCloseShop(true);
             Hud.SetTooltip(null);

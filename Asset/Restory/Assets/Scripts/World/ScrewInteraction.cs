@@ -61,6 +61,7 @@ namespace Restory
 
             if (boundDevice != Device) Rebuild();
             SyncHitPositions();
+            UpdateHeadColors(model);
             if (dragging < 0 && Bench.Job != null)
             {
                 for (int i = 0; i < Device.Screws.Length; i++)
@@ -281,6 +282,20 @@ namespace Restory
                 var rs = Device.Screws[i].GetComponentsInChildren<Renderer>(true);
                 foreach (var r in rs) r.sharedMaterial.EnableKeyword("_EMISSION");
                 renderers.Add(rs);
+            }
+        }
+
+        private void UpdateHeadColors(RepairModel model)
+        {
+            if (model == null) return;
+            for (int i = 0; i < heads.Count; i++)
+            {
+                if (heads[i] == null) continue;
+                bool active = ScrewPlacements.CanRemove(model, i) ||
+                              (model.CoverClosed && ScrewPlacements.CanInstall(model, i));
+                var r = heads[i].GetComponent<Renderer>();
+                if (r != null)
+                    r.material.color = active ? new Color(1f, 0.78f, 0.22f) : new Color(0.35f, 0.26f, 0.12f);
             }
         }
 

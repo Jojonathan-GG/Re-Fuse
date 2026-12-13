@@ -23,9 +23,6 @@ namespace Restory
         private int hovered = -1;
         private int dragging = -1;
         private Vector3 dragPoint;
-        private bool rotatingPart;
-        private Vector2 partStartMouse;
-        private Quaternion partStartRot;
         private const float HitRadius = 0.045f;
         private const float SocketRadius = 0.075f;
 
@@ -86,28 +83,9 @@ namespace Restory
             }
 
             Bench.BenchHud.ShowCursorProgress(1f, "Seret " + Label(ids[hovered]));
-            if (Input.GetMouseButtonDown(1) && !rotatingPart &&
+            if ((Input.GetMouseButtonDown(0) ||
+                 (Input.GetMouseButtonDown(1) && !Input.GetKey(KeyCode.R))) &&
                 BenchInputGuard.TryClaim("part"))
-            {
-                rotatingPart = true;
-                partStartMouse = Input.mousePosition;
-                partStartRot = PartTransform(hovered).rotation;
-            }
-            if (rotatingPart)
-            {
-                float yaw = (Input.mousePosition.x - partStartMouse.x) * 0.25f;
-                var t = PartTransform(hovered);
-                if (t != null) t.rotation = Quaternion.Euler(0f, yaw, 0f) * partStartRot;
-                if (!Input.GetMouseButton(1))
-                {
-                    rotatingPart = false;
-                    BenchInputGuard.Release("part");
-                    if (t != null) JobPlacement.StorePart(Bench.Job, ids[hovered], t.position, t.rotation);
-                }
-                return;
-            }
-
-            if (Input.GetMouseButtonDown(0) && BenchInputGuard.TryClaim("part"))
             {
                 dragging = hit;
                 dragPoint = PartTransform(hit).position;
@@ -133,7 +111,7 @@ namespace Restory
             Highlight(dragging, true, near ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.82f, 0.25f));
             Bench.BenchHud.ShowCursorProgress(near ? 1f : 0f, near ? "Lepaskan di soket" : "Seret ke soket / ke mat");
 
-            if (!Input.GetMouseButtonUp(0)) return;
+            if (!Input.GetMouseButtonUp(0) && !Input.GetMouseButtonUp(1)) return;
 
             ApplyDrop(dragging, near);
             dragging = -1;
