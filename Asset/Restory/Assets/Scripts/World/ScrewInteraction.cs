@@ -59,6 +59,12 @@ namespace Restory
 
             if (boundDevice != Device) Rebuild();
             SyncHitPositions();
+            if (dragging < 0 && Bench.Job != null)
+            {
+                for (int i = 0; i < Device.Screws.Length; i++)
+                    if (ScrewPlacements.IsInTray(model, i))
+                        JobPlacement.ApplyPart(Bench.Job, "screw_" + i, Device.Screws[i]);
+            }
 
             if (dragging >= 0)
             {
@@ -193,11 +199,30 @@ namespace Restory
             }
             else
             {
-                t.position = ScrewPlacements.TraySlot(dragging, Device.TrayPoint);
+                JobPlacement.StorePart(Bench.Job, "screw_" + dragging, t.position, t.rotation);
+                StartCoroutine(SettleScrew(t));
             }
             dragging = -1;
             BenchInputGuard.Release("screw");
             ClearHover();
+        }
+
+        private System.Collections.IEnumerator SettleScrew(Transform t)
+        {
+            if (t == null) yield break;
+            Vector3 start = t.position;
+            Quaternion rot = t.rotation;
+            float time = 0f;
+            while (time < 0.25f)
+            {
+                time += Time.deltaTime;
+                float k = Mathf.Clamp01(time / 0.25f);
+                t.position = start + Vector3.up * (Mathf.Sin(k * Mathf.PI) * 0.03f);
+                t.rotation = rot * Quaternion.Euler(0f, Mathf.Sin(k * Mathf.PI * 2f) * 6f, 0f);
+                yield return null;
+            }
+            t.position = start;
+            t.rotation = rot;
         }
 
         /// <summary>Test/debug hook: simulate dragging one screw out, in order.</summary>
@@ -218,6 +243,7 @@ namespace Restory
                 !ScrewPlacements.CanInstall(m, index)) return false;
             m.InstallScrew();
             Device.PlayScrewInstallOne(index);
+            if (Bench.Job != null) JobPlacement.ClearPart(Bench.Job, "screw_" + index);
             return true;
         }
 

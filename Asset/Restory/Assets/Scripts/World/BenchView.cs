@@ -10,6 +10,7 @@ namespace Restory
         public BenchUI BenchHud;
         public ScrewInteraction Screws { get { return screwInteraction; } }
         public PartDragController Parts { get { return partDrag; } }
+        public RepairJob Job { get { return currentJob; } }
         public Action Changed;
         public Vector3 DeviceCenter { get; private set; }
 
@@ -23,6 +24,7 @@ namespace Restory
         private BenchToolView toolView;
         private ScrewInteraction screwInteraction;
         private PartDragController partDrag;
+        private DevicePlacer placer;
 
         private static readonly Vector3 MatCenter = new Vector3(0f, 0.758f, 0.18f);
 
@@ -70,6 +72,7 @@ namespace Restory
                 MatCenter.y - b.min.y + 0.0012f,
                 MatCenter.z - b.center.z);
             current.transform.position += delta;
+            if (currentJob != null) JobPlacement.ApplyDevice(currentJob, current.transform);
 
             b = GetBounds(inst);
             DeviceCenter = b.center;
@@ -81,6 +84,9 @@ namespace Restory
             Device.Bind(Model, inst, isPc);
             Device.SetTray(trayPoint);
             DeviceCenter = Device.WorldBounds.center;
+
+            if (placer == null) placer = gameObject.AddComponent<DevicePlacer>();
+            placer.Init(this, current.transform, currentJob);
 
             if (screwInteraction == null)
             {

@@ -30,6 +30,10 @@ namespace Restory
         private bool bound;
 
         private Vector3[] screwHomePos = new Vector3[0];
+        private Vector3[] screwHomeLocal = new Vector3[0];
+        private Transform modelRoot;
+        private Vector3 coverHomeLocal, coverSeatLocal, batteryHomeLocal, batteryParkLocal;
+        private Vector3 ramPoint0Local, ramPoint1Local;
         private Quaternion[] screwHomeRot = new Quaternion[0];
         private Vector3 trayPoint;
         private bool hasTray;
@@ -40,6 +44,7 @@ namespace Restory
             Model = model;
             Instance = instance;
             IsPc = isPc;
+            modelRoot = instance.transform;
 
             if (isPc)
             {
@@ -62,6 +67,8 @@ namespace Restory
                 batteryHome = Battery.position;
                 batteryPark = batteryHome + new Vector3(-0.30f, 0f, 0.14f);
                 batteryPoint = CenterOf(Battery);
+                batteryHomeLocal = modelRoot.InverseTransformPoint(batteryHome);
+                batteryParkLocal = modelRoot.InverseTransformPoint(batteryPark);
             }
             if (Cover != null)
             {
@@ -74,18 +81,22 @@ namespace Restory
                 Vector3 outward = coverPoint - centre;
                 if (outward.sqrMagnitude < 0.0001f) outward = Vector3.down;
                 coverSeat = coverHome + outward.normalized * 0.0022f;
+                coverHomeLocal = modelRoot.InverseTransformPoint(coverHome);
+                coverSeatLocal = modelRoot.InverseTransformPoint(coverSeat);
                 foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            if (Ram1 != null) ramPoint0 = CenterOf(Ram1);
-            if (Ram2 != null) ramPoint1 = CenterOf(Ram2);
+            if (Ram1 != null) { ramPoint0 = CenterOf(Ram1); ramPoint0Local = modelRoot.InverseTransformPoint(ramPoint0); }
+            if (Ram2 != null) { ramPoint1 = CenterOf(Ram2); ramPoint1Local = modelRoot.InverseTransformPoint(ramPoint1); }
 
             screwHomePos = new Vector3[Screws.Length];
+            screwHomeLocal = new Vector3[Screws.Length];
             screwHomeRot = new Quaternion[Screws.Length];
             for (int i = 0; i < Screws.Length; i++)
             {
                 if (Screws[i] == null) continue;
                 screwHomePos[i] = Screws[i].position;
+                screwHomeLocal[i] = modelRoot.InverseTransformPoint(screwHomePos[i]);
                 screwHomeRot[i] = Screws[i].rotation;
                 foreach (var r in Screws[i].GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -215,14 +226,19 @@ namespace Restory
             return ScrewPlacements.TraySlot(index, trayPoint);
         }
 
-        public Vector3 BatteryHome { get { return batteryHome; } }
-        public Vector3 BatteryPark { get { return batteryPark; } }
-        public Vector3 RamHome(int index) { return index == 0 ? ramPoint0 : ramPoint1; }
-        public Vector3 CoverSocket { get { return coverSeat; } }
+        public Vector3 BatteryHome { get { return W(batteryHomeLocal); } }
+        public Vector3 BatteryPark { get { return W(batteryParkLocal); } }
+        public Vector3 RamHome(int index) { return W(index == 0 ? ramPoint0Local : ramPoint1Local); }
+        public Vector3 CoverSocket { get { return W(coverSeatLocal); } }
+
+        private Vector3 W(Vector3 local)
+        {
+            return modelRoot != null ? modelRoot.TransformPoint(local) : local;
+        }
 
         public Vector3 ScrewHome(int index)
         {
-            return index >= 0 && index < screwHomePos.Length ? screwHomePos[index] : transform.position;
+            return index >= 0 && index < screwHomeLocal.Length ? W(screwHomeLocal[index]) : transform.position;
         }
 
         public int IndexOf(Transform screw)
@@ -247,7 +263,7 @@ namespace Restory
                 if (screwAnims > 0) continue;
                 if (atHome || !hasTray)
                 {
-                    Screws[i].position = screwHomePos[i];
+                    Screws[i].position = W(screwHomeLocal[i]);
                     Screws[i].rotation = screwHomeRot[i];
                 }
                 else
@@ -264,14 +280,16 @@ namespace Restory
                 Vector3 aside = Model.CoverOpen
                     ? (IsPc ? new Vector3(0.34f, 0.22f, 0f) : new Vector3(0.28f, 0.20f, 0.02f))
                     : Vector3.zero;
-                Cover.position = Model.CoverOpen ? coverHome + aside : coverSeat;
+                Cover.position = Model.CoverOpen
+                    ? W(coverHomeLocal) + modelRoot.TransformDirection(aside)
+                    : W(coverSeatLocal);
             }
 
             if (Battery != null)
             {
                 bool parked = Model.BatteryRemoved && !Model.BatteryInstalled;
                 Battery.gameObject.SetActive(true);
-                Battery.position = parked ? batteryPark : batteryHome;
+                Battery.position = parked ? W(batteryParkLocal) : W(batteryHomeLocal);
             }
 
             ApplyDust(Model.Dirt);
@@ -299,7 +317,7 @@ namespace Restory
 
             var t = Screws[index];
             Vector3 from = t.position;
-            Vector3 lift = screwHomePos[index] + Vector3.up * 0.11f;
+            Vector3 lift = W(screwHomeLocal[index]) + Vector3.up * 0.11f;
             Vector3 to = TraySlot(index);
             float dur = 0.5f;
             float time = 0f;
@@ -349,7 +367,7 @@ namespace Restory
                 var t = Screws[i];
                 if (t == null) continue;
                 Vector3 from = TraySlot(i);
-                Vector3 to = screwHomePos[i];
+                Vector3 to = W(screwHomeLocal[i]);
                 float dur = 0.28f;
                 float time = 0f;
                 while (time < dur && t != null)
@@ -388,7 +406,7 @@ namespace Restory
 
             var t = Screws[index];
             Vector3 from = t.position;
-            Vector3 to = screwHomePos[index];
+            Vector3 to = W(screwHomeLocal[index]);
             float dur = 0.22f;
             float time = 0f;
             while (time < dur && t != null)

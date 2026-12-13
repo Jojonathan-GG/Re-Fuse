@@ -22,6 +22,9 @@ namespace Restory
         private int hovered = -1;
         private int dragging = -1;
         private Vector3 dragPoint;
+        private bool rotatingPart;
+        private Vector2 partStartMouse;
+        private Quaternion partStartRot;
         private const float HitRadius = 0.045f;
         private const float SocketRadius = 0.075f;
 
@@ -53,6 +56,7 @@ namespace Restory
                 DragStep();
                 return;
             }
+            RestoreOverrides();
 
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
             {
@@ -81,6 +85,27 @@ namespace Restory
             }
 
             Bench.BenchHud.ShowCursorProgress(1f, "Seret " + Label(ids[hovered]));
+            if (Input.GetMouseButtonDown(1) && !rotatingPart &&
+                BenchInputGuard.TryClaim("part"))
+            {
+                rotatingPart = true;
+                partStartMouse = Input.mousePosition;
+                partStartRot = PartTransform(hovered).rotation;
+            }
+            if (rotatingPart)
+            {
+                float yaw = (Input.mousePosition.x - partStartMouse.x) * 0.25f;
+                var t = PartTransform(hovered);
+                if (t != null) t.rotation = Quaternion.Euler(0f, yaw, 0f) * partStartRot;
+                if (!Input.GetMouseButton(1))
+                {
+                    rotatingPart = false;
+                    BenchInputGuard.Release("part");
+                    if (t != null) JobPlacement.StorePart(Bench.Job, ids[hovered], t.position, t.rotation);
+                }
+                return;
+            }
+
             if (Input.GetMouseButtonDown(0) && BenchInputGuard.TryClaim("part"))
             {
                 dragging = hit;
@@ -116,27 +141,66 @@ namespace Restory
             ClearHover();
         }
 
+        private void RestoreOverrides()
+        {
+            var job = Bench == null ? null : Bench.Job;
+            if (job == null) return;
+            for (int i = 0; i < ids.Count; i++)
+                JobPlacement.ApplyPart(job, ids[i], PartTransform(i));
+        }
+
+        private System.Collections.IEnumerator Settle(Transform t)
+        {
+            if (t == null) yield break;
+            Vector3 start = t.position;
+            Quaternion rot = t.rotation;
+            float time = 0f;
+            while (time < 0.25f)
+            {
+                time += Time.deltaTime;
+                float k = Mathf.Clamp01(time / 0.25f);
+                float arc = Mathf.Sin(k * Mathf.PI) * 0.03f;
+                t.position = start + Vector3.up * arc;
+                t.rotation = rot * Quaternion.Euler(0f, 0f, Mathf.Sin(k * Mathf.PI * 2f) * 6f);
+                yield return null;
+            }
+            t.position = start;
+            t.rotation = rot;
+        }
+
         private void ApplyDrop(int index, bool near)
         {
             var m = Bench.Model;
             string id = ids[index];
             if (!PartDragResolver.IsKnownPart(id)) return;
+            bool installed = false;
             switch (id)
             {
                 case "battery":
-                    if (near && m.CanInstallBattery()) Bench.BenchHud.InstallBatteryFromDrag();
+                    if (near && m.CanInstallBattery()) { Bench.BenchHud.InstallBatteryFromDrag(); installed = true; }
                     else if (!near && m.CanRemoveBattery()) m.RemoveBattery();
                     break;
                 case "ram0":
                 case "ram1":
-                    if (near && m.CanReseatRam()) m.ReseatRam();
+                    if (near && m.CanReseatRam()) { m.ReseatRam(); installed = true; }
                     break;
                 case "cover":
-                    if (near && m.CoverOpen) m.CloseCover();
+                    if (near && m.CoverOpen) { m.CloseCover(); installed = true; }
                     else if (!near && !m.CoverOpen && m.ScrewsRemoved >= m.ScrewTotal) m.OpenCover();
                     break;
             }
             Device.ApplyAll();
+
+            var t = PartTransform(index);
+            if (!installed && t != null)
+            {
+                JobPlacement.StorePart(Bench.Job, id, t.position, t.rotation);
+                StartCoroutine(Settle(t));
+            }
+            else
+            {
+                JobPlacement.ClearPart(Bench.Job, id);
+            }
             if (AudioManager.I != null) AudioManager.I.Sfx("SFX/shop/counter_knock", 0.6f);
         }
 

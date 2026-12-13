@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Restory
 {
@@ -8,6 +9,13 @@ namespace Restory
     {
         public string itemId;
         public int amount = 1;
+    }
+
+    public class PartPlacement
+    {
+        public string id;
+        public Vector3 pos;
+        public Quaternion rot;
     }
 
     public class RepairJob
@@ -22,6 +30,11 @@ namespace Restory
         public bool paid;
         public bool suppliedBattery;
         public bool pasteApplied;
+
+        public bool HasPlacement;
+        public Vector3 DevicePos;
+        public Quaternion DeviceRot = Quaternion.identity;
+        public readonly List<PartPlacement> Parts = new List<PartPlacement>();
 
         public int Payment
         {
