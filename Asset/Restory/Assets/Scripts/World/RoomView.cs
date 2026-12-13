@@ -125,7 +125,8 @@ namespace Restory
                     r.enabled = false;
 
             string[] toolProps = { "Loose_Screwdriver", "Precision_Driver", "Spudger", "Tweezers",
-                                   "Tool_Rack", "Brush_Cup", "Multimeter", "Thermal_Paste_Syringe" };
+                                   "Tool_Rack", "Brush_Cup", "Multimeter", "Thermal_Paste_Syringe",
+                                   "Counter_Ledge" };
             foreach (string name in toolProps)
             {
                 var node = FindDeep(roomRoot, name);
@@ -372,9 +373,10 @@ namespace Restory
 
             UpdateWorkplaceNumbers();
             float n = DayNightCurve.Night(hour24);
+            float dark = Mathf.Clamp01((hour24 - 17f) / 3f);
             int active = Mathf.RoundToInt(Mathf.Lerp(8f, 2f, n));
             Color tint = Color.Lerp(new Color(0.84f, 0.64f, 0.49f, 0.9f),
-                new Color(0.10f, 0.14f, 0.26f, 0.85f), n);
+                new Color(0.10f, 0.14f, 0.26f, 0.85f), dark);
             for (int i = 0; i < pedestrians.Count; i++)
             {
                 var p = pedestrians[i];

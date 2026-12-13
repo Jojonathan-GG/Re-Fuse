@@ -60,8 +60,8 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 | Hint at the repair bench | **Space** |
 | Select a tool | Click a tool in the bottom tray |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
-| Remove a screw | Select **Obeng**, hover the bright screw head, hold left mouse (~0,6 dtk) |
-| Install a screw | Drag the screw from anywhere on the mat to its hole and release |
+| Remove a screw | Use the **Lepas baut** marker to auto-empty all screws into the tray, or select **Obeng** and hold a bright screw head (~0,35 dtk) |
+| Install a screw | Drag the screw from the tray/mat to its hole and release |
 | Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
 | Move / rotate loose parts and screws | Right-drag or left-drag to place freely |
 | Rotate the device | Hold **R** + right-drag (full 360° XYZ; Shift adds roll). Device stays on the mat |

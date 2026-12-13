@@ -24,7 +24,7 @@ namespace Restory
         private int dragging = -1;
         private Vector3 dragPoint;
         private const float HitRadius = 0.045f;
-        private const float SocketRadius = 0.075f;
+        private const float SocketRadius = 0.16f;
 
         private void Awake()
         {
@@ -103,6 +103,11 @@ namespace Restory
             if (plane.Raycast(ray, out enter))
             {
                 dragPoint = ray.GetPoint(enter) + Vector3.up * 0.03f;
+                var bb = Device.WorldBounds;
+                if (dragPoint.x >= bb.min.x && dragPoint.x <= bb.max.x &&
+                    dragPoint.z >= bb.min.z && dragPoint.z <= bb.max.z &&
+                    dragPoint.y < bb.max.y + 0.02f)
+                    dragPoint.y = bb.max.y + 0.02f;
                 t.position = Vector3.Lerp(t.position, dragPoint, Time.deltaTime * 18f);
             }
 

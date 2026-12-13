@@ -151,7 +151,7 @@ namespace Restory
             noticeCard.gameObject.SetActive(false);
 
             cursorBar = UIFactory.RoundedPanel(root, "CursorProgress", new Color(0.08f, 0.06f, 0.05f, 0.9f), 7,
-                new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero);
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             UIFactory.SetPivotKeepRect(cursorBar, new Vector2(0.5f, 1f));
             cursorBar.sizeDelta = new Vector2(150, 34);
             cursorFill = UIFactory.Panel(cursorBar, "Fill", new Color(1f, 0.86f, 0.35f, 0.95f),
@@ -417,6 +417,26 @@ namespace Restory
             {
                 if (!m.CoverOpenedOnce)
                 {
+                    if (m.ScrewsRemoved < m.ScrewTotal)
+                    {
+                        list.Add(new Spec
+                        {
+                            world = dev.ScrewPoint(0),
+                            label = "Lepas\nbaut",
+                            need = 0.7f,
+                            size = 74f,
+                            done = () =>
+                            {
+                                while (m.ScrewsRemoved < m.ScrewTotal)
+                                {
+                                    int idx = m.ScrewsRemoved;
+                                    m.RemoveOneScrew();
+                                    dev.PlayScrewRemoval(idx);
+                                }
+                                if (AudioManager.I != null) AudioManager.I.Sfx("SFX/tools/screw_unscrew", 0.9f);
+                            }
+                        });
+                    }
                     return list;
                 }
 
