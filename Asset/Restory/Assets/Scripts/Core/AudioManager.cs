@@ -8,6 +8,11 @@ namespace Restory
     {
         public static AudioManager I;
 
+        public const float MaxSfxVolume = 0.45f;
+        public const float MaxMusicVolume = 0.32f;
+        public const float SfxMultiplier = 0.6f;
+        public const float SfxCooldown = 0.06f;
+
         private readonly List<AudioSource> sfxSources = new List<AudioSource>();
         private readonly Dictionary<string, AudioSource> loops = new Dictionary<string, AudioSource>();
         private readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
@@ -16,9 +21,10 @@ namespace Restory
         private AudioSource musicB;
         private bool musicAIsCurrent = true;
 
-        private float musicVolume = 0.55f;
-        private float sfxVolume = 0.85f;
+        private float musicVolume = MaxMusicVolume;
+        private float sfxVolume = MaxSfxVolume;
         private int sfxIndex;
+        private readonly Dictionary<string, float> lastSfx = new Dictionary<string, float>();
 
         public int ActiveLoopCount { get { return loops.Count; } }
         public float MusicVolume { get { return musicVolume; } }
@@ -68,10 +74,15 @@ namespace Restory
         {
             var clip = Clip(path);
             if (clip == null) return;
+            float now = Time.unscaledTime;
+            float last;
+            if (lastSfx.TryGetValue(path, out last) && now - last < SfxCooldown) return;
+            lastSfx[path] = now;
+
             var src = sfxSources[sfxIndex];
             sfxIndex = (sfxIndex + 1) % sfxSources.Count;
             src.pitch = Random.Range(0.97f, 1.03f);
-            src.PlayOneShot(clip, Mathf.Clamp01(vol * sfxVolume));
+            src.PlayOneShot(clip, Mathf.Clamp01(vol * sfxVolume * SfxMultiplier));
         }
 
         public void Loop(string id, string path, float vol = 1f)
@@ -85,7 +96,7 @@ namespace Restory
             src.clip = clip;
             src.loop = true;
             src.spatialBlend = 0f;
-            src.volume = Mathf.Clamp01(vol * sfxVolume);
+            src.volume = Mathf.Clamp01(vol * sfxVolume * 0.5f);
             src.playOnAwake = false;
             src.Play();
             loops[id] = src;
@@ -156,14 +167,14 @@ namespace Restory
 
         public void SetMusicVolume(float v)
         {
-            musicVolume = Mathf.Clamp01(v);
+            musicVolume = Mathf.Clamp(v, 0f, MaxMusicVolume);
             var current = musicAIsCurrent ? musicA : musicB;
             if (current != null && current.isPlaying) current.volume = musicVolume;
         }
 
         public void SetSfxVolume(float v)
         {
-            sfxVolume = Mathf.Clamp01(v);
+            sfxVolume = Mathf.Clamp(v, 0f, MaxSfxVolume);
         }
     }
 }
