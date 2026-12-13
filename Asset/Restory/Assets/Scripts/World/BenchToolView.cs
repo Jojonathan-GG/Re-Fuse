@@ -10,6 +10,7 @@ namespace Restory
     /// </summary>
     public class BenchToolView : MonoBehaviour
     {
+        public const bool ShowToolModels = false;
         public BenchView Bench;
 
         private readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
@@ -28,6 +29,11 @@ namespace Restory
 
         private void Update()
         {
+            if (!ShowToolModels)
+            {
+                Hide();
+                return;
+            }
             if (Bench == null || Bench.Device == null || Bench.BenchHud == null)
             {
                 Hide();
