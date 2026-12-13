@@ -20,6 +20,7 @@ namespace Restory
         public RepairDevice Device;
 
         private readonly List<Transform> hits = new List<Transform>();
+        private readonly List<Transform> heads = new List<Transform>();
         private readonly List<Renderer[]> renderers = new List<Renderer[]>();
         private RepairDevice boundDevice;
         private Camera cam;
@@ -31,7 +32,6 @@ namespace Restory
         private Quaternion holdRotation;
         private Vector3 dragPoint;
 
-        private const float HitRadius = 0.018f;
         private const float HoleRadius = 0.055f;
 
         private void Awake()
@@ -127,7 +127,7 @@ namespace Restory
 
         private void HoldStep(RepairModel model, string tool)
         {
-            float need = tool == "electric" ? 0.4f : 1.0f;
+            float need = tool == "electric" ? ScrewHead.ElectricHoldSeconds : ScrewHead.HoldSeconds;
             if (Input.GetMouseButton(0))
             {
                 holdTime += Time.deltaTime;
@@ -224,20 +224,32 @@ namespace Restory
         private void Rebuild()
         {
             foreach (var h in hits) if (h != null) Destroy(h.gameObject);
+            foreach (var h in heads) if (h != null) Destroy(h.gameObject);
             hits.Clear();
+            heads.Clear();
             renderers.Clear();
             boundDevice = Device;
 
             for (int i = 0; i < Device.Screws.Length; i++)
             {
-                if (Device.Screws[i] == null) { hits.Add(null); renderers.Add(new Renderer[0]); continue; }
+                if (Device.Screws[i] == null) { hits.Add(null); heads.Add(null); renderers.Add(new Renderer[0]); continue; }
                 var go = new GameObject("ScrewHit_" + i);
                 go.transform.SetParent(transform, false);
                 var col = go.AddComponent<SphereCollider>();
                 col.isTrigger = true;
-                col.radius = HitRadius;
+                col.radius = ScrewHead.Radius;
                 go.AddComponent<ScrewHandle>().Index = i;
                 hits.Add(go.transform);
+
+                var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                head.name = "ScrewHead_" + i;
+                Destroy(head.GetComponent<Collider>());
+                head.transform.SetParent(transform, false);
+                head.transform.localScale = Vector3.one * 0.024f;
+                head.GetComponent<Renderer>().sharedMaterial =
+                    MaterialUtil.Flat(new Color(1f, 0.78f, 0.22f));
+                heads.Add(head.transform);
+
                 var rs = Device.Screws[i].GetComponentsInChildren<Renderer>(true);
                 foreach (var r in rs) r.sharedMaterial.EnableKeyword("_EMISSION");
                 renderers.Add(rs);
@@ -247,8 +259,11 @@ namespace Restory
         private void SyncHitPositions()
         {
             for (int i = 0; i < hits.Count; i++)
-                if (hits[i] != null && i < Device.Screws.Length && Device.Screws[i] != null)
-                    hits[i].position = Device.Screws[i].position;
+            {
+                if (i >= Device.Screws.Length || Device.Screws[i] == null) continue;
+                if (hits[i] != null) hits[i].position = Device.Screws[i].position;
+                if (heads[i] != null) heads[i].position = Device.Screws[i].position;
+            }
         }
 
         private int RaycastScrew()
