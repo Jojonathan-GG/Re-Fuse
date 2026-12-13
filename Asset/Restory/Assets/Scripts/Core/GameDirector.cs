@@ -882,6 +882,7 @@ namespace Restory
                 if (Phase == Phase.Bench) dt *= 0.55f;
                 Clock.Tick(dt);
             }
+            if (Room != null) Room.TickBackdrop(Clock != null ? Clock.Hour : 10f, Time.deltaTime);
 
             if (Phase == Phase.Shop)
             {

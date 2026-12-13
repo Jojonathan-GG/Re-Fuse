@@ -28,6 +28,16 @@ namespace Restory
         private Light lampLight;
         private bool night;
         private readonly List<Renderer> shafts = new List<Renderer>();
+        private readonly DayNightBackdrop backdrop = new DayNightBackdrop();
+        private readonly List<Pedestrian> pedestrians = new List<Pedestrian>();
+        private SpriteRenderer customerPortrait;
+
+        private class Pedestrian
+        {
+            public Transform transform;
+            public SpriteRenderer renderer;
+            public float speed;
+        }
 
         private const float ShutterClosedY = 1.35f;
         private const float ShutterOpenY = 1.66f;
@@ -103,15 +113,20 @@ namespace Restory
             windowQuad = quad.transform;
             windowBase = quad.transform.localPosition;
 
-            var tex = UIFactory.LoadTexture("UI/bg_morning");
-            tex = Blur(tex, 2);
-            windowMat = MaterialUtil.Textured(tex, new Color(0.97f, 0.95f, 0.90f, 1f));
+            var shader = Shader.Find("Restory/CityBackdrop");
+            windowMat = new Material(shader != null ? shader : Shader.Find("Unlit/Texture"));
+            windowMat.SetTexture("_MorningTex", UIFactory.LoadTexture("UI/bg_morning"));
+            windowMat.SetTexture("_AfternoonTex", UIFactory.LoadTexture("UI/bg_afternoon"));
+            windowMat.SetFloat("_DayToDusk", 0f);
+            windowMat.SetFloat("_Night", 0f);
+            windowMat.SetFloat("_Brightness", 1f);
             windowRenderer = quad.GetComponent<MeshRenderer>();
             windowRenderer.sharedMaterial = windowMat;
             windowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             windowRenderer.receiveShadows = false;
 
             BuildWindowFrame();
+            BuildPedestrians();
             AddHaze();
             AddDustMotes();
             AddLightShafts();
@@ -214,6 +229,91 @@ namespace Restory
             tex.SetPixels32(px);
             tex.Apply();
             return tex;
+        }
+
+        private void BuildPedestrians()
+        {
+            var sprite = MakePersonSprite();
+            for (int i = 0; i < 8; i++)
+            {
+                var go = new GameObject("Pedestrian_" + i);
+                go.transform.SetParent(roomRoot, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = sprite;
+                sr.color = new Color(0.84f, 0.64f, 0.49f, 0.9f);
+                sr.sortingOrder = i % 2;
+                float x = -1.05f + i * 0.27f;
+                float z = i % 2 == 0 ? -1.42f : -1.24f;
+                go.transform.localPosition = new Vector3(x, 1.22f + (i % 3) * 0.02f, z);
+                go.transform.localScale = Vector3.one * (i % 2 == 0 ? 0.16f : 0.20f);
+                pedestrians.Add(new Pedestrian
+                {
+                    transform = go.transform,
+                    renderer = sr,
+                    speed = 0.05f + (i % 4) * 0.025f
+                });
+            }
+        }
+
+        private static Sprite MakePersonSprite()
+        {
+            const int w = 32, h = 64;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    bool head = (x - 16) * (x - 16) + (y - 50) * (y - 50) < 42;
+                    bool body = x >= 10 && x <= 22 && y >= 18 && y < 46;
+                    bool legs = (x >= 11 && x <= 14 || x >= 18 && x <= 21) && y >= 2 && y < 18;
+                    px[y * w + x] = head || body || legs
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(255, 255, 255, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            tex.filterMode = FilterMode.Bilinear;
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 64f);
+        }
+
+        public void SetCustomerPortrait(Sprite sprite, bool visible)
+        {
+            if (customerPortrait == null)
+            {
+                var go = new GameObject("CustomerPortrait");
+                go.transform.SetParent(roomRoot, false);
+                go.transform.localPosition = new Vector3(0.28f, 1.30f, -0.95f);
+                go.transform.localScale = new Vector3(0.55f, 1.0f, 1f);
+                customerPortrait = go.AddComponent<SpriteRenderer>();
+                customerPortrait.sortingOrder = 2;
+            }
+            if (sprite != null) customerPortrait.sprite = sprite;
+            customerPortrait.enabled = visible;
+        }
+
+        public void TickBackdrop(float hour24, float dt)
+        {
+            if (backdrop != null && windowRenderer != null)
+                backdrop.Apply(hour24, windowRenderer, windowDir);
+
+            float n = DayNightCurve.Night(hour24);
+            int active = Mathf.RoundToInt(Mathf.Lerp(8f, 2f, n));
+            Color tint = Color.Lerp(new Color(0.84f, 0.64f, 0.49f, 0.9f),
+                new Color(0.10f, 0.14f, 0.26f, 0.85f), n);
+            for (int i = 0; i < pedestrians.Count; i++)
+            {
+                var p = pedestrians[i];
+                if (p.transform == null || p.renderer == null) continue;
+                p.renderer.enabled = i < active;
+                var pos = p.transform.localPosition;
+                pos.x += p.speed * dt * (i % 2 == 0 ? 1f : -1f);
+                if (pos.x > 1.2f) pos.x = -1.2f;
+                if (pos.x < -1.2f) pos.x = 1.2f;
+                p.transform.localPosition = pos;
+                p.renderer.color = tint;
+            }
         }
 
         private void AddHaze()
