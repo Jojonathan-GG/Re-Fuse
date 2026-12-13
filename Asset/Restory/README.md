@@ -60,9 +60,11 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 | Hint at the repair bench | **Space** |
 | Select a tool | Click a tool in the bottom tray |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
-| Remove a screw | Select **Obeng** / **Obeng Listrik**, hover the bright screw, hold left mouse until the small cursor bar fills |
-| Install a screw | Drag the screw from the tray to its hole and release (one screw per drag) |
+| Remove a screw | Select **Obeng**, hover the bright screw head, hold left mouse (~0,6 dtk) |
+| Install a screw | Drag the screw from anywhere on the mat to its hole and release |
 | Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
+| Move / rotate the device | Drag left on the mat to move, right-drag to yaw; position stays until you leave the bench |
+| Move / rotate loose parts and screws | Drag left to place freely, right-drag to rotate |
 | Collect payment | Click the cash register |
 | Close the shop for the day | **Tutup Toko** (top-right), or wait until 20:00 |
 
@@ -153,8 +155,12 @@ Blender/                        # original .blend files (not modified)
 - **Flip-phone license**, marketplace refurbishing, soldering and painting are
   visible as locked/“Segera hadir” items or omitted, matching the vertical-slice
   scope.
-- The delivery boxes outside the shop are intentionally out of frame; deliveries
-  appear as a small parcel on the desk.
+- Shop world: digital clock and cash-register display show the real in-game time
+  and money; the static double shutter from the Blender template is hidden.
+- Audio is master-capped: SFX ≤ 0,45, music ≤ 0,32, with a short per-clip
+  cooldown to prevent crackling from stacked sounds.
+- The game clock runs 24 hours and rolls past midnight into the next day; there
+  is no forced summary screen. Customers arrive on an hourly curve (none 00–06).
 - Missing assets are grayboxed; all game text is Indonesian.
 
 ## Credits

@@ -114,6 +114,15 @@ namespace Restory
             if (doubleShutter != null)
                 foreach (var r in doubleShutter.GetComponentsInChildren<Renderer>(true))
                     r.enabled = false;
+
+            string[] toolProps = { "Loose_Screwdriver", "Precision_Driver", "Spudger", "Tweezers",
+                                   "Tool_Rack", "Brush_Cup", "Multimeter", "Thermal_Paste_Syringe" };
+            foreach (string name in toolProps)
+            {
+                var node = FindDeep(roomRoot, name);
+                if (node == null) continue;
+                foreach (var r in node.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            }
         }
 
         private TextMesh ReplaceText(Transform source, string name, Color color, float size)
@@ -124,11 +133,11 @@ namespace Restory
             var go = new GameObject(name);
             go.transform.SetParent(roomRoot, false);
             go.transform.position = source.position;
-            go.transform.rotation = Quaternion.identity;
+            go.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             var mesh = go.AddComponent<TextMesh>();
             mesh.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             mesh.fontSize = 48;
-            mesh.characterSize = size;
+            mesh.characterSize = size * 0.4f;
             mesh.color = color;
             mesh.anchor = TextAnchor.MiddleCenter;
             mesh.alignment = TextAlignment.Center;

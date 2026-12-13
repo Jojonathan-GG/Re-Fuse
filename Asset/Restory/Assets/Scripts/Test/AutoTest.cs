@@ -228,6 +228,14 @@ namespace Restory
                 Check(loaded.HasLicense("pc"), "SAVE_LOAD_LICENSE");
             }
 
+            // --- 24-hour clock wraps to the next day ---
+            int dayBeforeClose = director.State.Day;
+            director.Clock.SetMinute(GameClock.MaxMinute - 1);
+            director.Clock.Running = true;
+            yield return WaitUntil(() => director.State.Day == dayBeforeClose + 1, 6f);
+            Check(director.State.Day == dayBeforeClose + 1, "DAY_WRAP");
+            yield return Shot("15_next_day");
+
             if (failed)
             {
                 Log("AUTOTEST_FAIL");
@@ -235,14 +243,6 @@ namespace Restory
                 Application.Quit(1);
                 yield break;
             }
-
-            // --- End of day 20:00 auto-advances to the next morning ---
-            int dayBeforeClose = director.State.Day;
-            director.Clock.SetMinute(GameClock.CloseMinute - 1);
-            director.Clock.Running = true;
-            yield return WaitUntil(() => director.State.Day == dayBeforeClose + 1, 16f);
-            Check(director.State.Day == dayBeforeClose + 1, "AUTO_NEXT_DAY");
-            yield return Shot("15_next_day");
 
             Log("AUTOTEST_OK");
             yield return new WaitForSecondsRealtime(0.3f);
