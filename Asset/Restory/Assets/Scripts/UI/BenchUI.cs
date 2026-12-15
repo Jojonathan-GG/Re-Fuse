@@ -421,19 +421,19 @@ namespace Restory
                     {
                         list.Add(new Spec
                         {
-                            world = dev.ScrewPoint(0),
-                            label = "Lepas\nbaut",
-                            need = 0.7f,
+                            world = dev.ScrewPoint(m.ScrewsRemoved),
+                            label = "Lepas\nbaut " + (m.ScrewsRemoved + 1) + "/" + m.ScrewTotal,
+                            need = 0.15f,
                             size = 74f,
                             done = () =>
                             {
-                                while (m.ScrewsRemoved < m.ScrewTotal)
+                                int idx = m.ScrewsRemoved;
+                                if (m.RemoveOneScrew())
                                 {
-                                    int idx = m.ScrewsRemoved;
-                                    m.RemoveOneScrew();
                                     dev.PlayScrewRemoval(idx);
+                                    if (AudioManager.I != null)
+                                        AudioManager.I.Sfx("SFX/tools/screw_unscrew", 0.9f);
                                 }
-                                if (AudioManager.I != null) AudioManager.I.Sfx("SFX/tools/screw_unscrew", 0.9f);
                             }
                         });
                     }

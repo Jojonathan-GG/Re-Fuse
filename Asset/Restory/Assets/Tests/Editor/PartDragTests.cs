@@ -9,6 +9,8 @@ public class PartDragTests
     {
         var socket = new Vector3(0f, 0.8f, 0.2f);
         Assert.IsTrue(PartDragResolver.IsNear(socket, socket, 0.05f));
+        Assert.IsTrue(PartDragResolver.IsNear(socket + Vector3.up * 0.3f, socket, 0.05f),
+            "a part held above the socket must still count as near");
         Assert.IsFalse(PartDragResolver.IsNear(socket + Vector3.right * 0.2f, socket, 0.05f));
         Assert.IsTrue(PartDragResolver.CanInstall("battery", true));
         Assert.IsFalse(PartDragResolver.CanInstall("battery", false));

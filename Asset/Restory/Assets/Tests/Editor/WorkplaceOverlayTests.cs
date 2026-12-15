@@ -14,5 +14,9 @@ public class WorkplaceOverlayTests
         Assert.IsTrue(source.Contains("\"Shutter_Blind\""), "static double shutter must be disabled");
         Assert.IsTrue(source.Contains("TimeText"), "real clock must be displayed");
         Assert.IsTrue(source.Contains("Money"), "real money must be displayed");
+        Assert.IsFalse(source.Contains("\"Counter_Ledge\""),
+            "the baked counter ledge must stay visible");
+        Assert.IsFalse(source.Contains("AddBox(\"Sill\""),
+            "an overlay sill beam must not cut through the cash register");
     }
 }

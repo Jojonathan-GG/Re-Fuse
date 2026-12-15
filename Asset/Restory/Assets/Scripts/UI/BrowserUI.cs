@@ -50,7 +50,7 @@ namespace Restory
 
             var titleBar = UIFactory.Panel(window, "TitleBar", new Color32(0x1F, 0x36, 0x5A, 0xFF),
                 new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -44), new Vector2(0, 0));
-            var tb = UIFactory.Label(titleBar, "RestoryNet — Toko Online", 20, Color.white, TextAnchor.MiddleLeft);
+            var tb = UIFactory.Label(titleBar, "Re:FuseNet - Toko Online", 20, Color.white, TextAnchor.MiddleLeft);
             UIFactory.SetFullScreen(tb.rectTransform);
             tb.rectTransform.offsetMin = new Vector2(16, 0);
             tb.rectTransform.offsetMax = new Vector2(-60, 0);

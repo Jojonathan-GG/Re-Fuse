@@ -21,7 +21,6 @@ namespace Restory
         public RepairDevice Device;
 
         private readonly List<Transform> hits = new List<Transform>();
-        private readonly List<Transform> heads = new List<Transform>();
         private readonly List<Renderer[]> renderers = new List<Renderer[]>();
         private RepairDevice boundDevice;
         private Camera cam;
@@ -52,7 +51,6 @@ namespace Restory
                 !Bench.BenchHud.Visible)
             {
                 ClearHover();
-                foreach (var h in heads) if (h != null) h.gameObject.SetActive(false);
                 return;
             }
 
@@ -61,7 +59,6 @@ namespace Restory
 
             if (boundDevice != Device) Rebuild();
             SyncHitPositions();
-            UpdateHeadColors(model);
             if (dragging < 0 && Bench.Job != null)
             {
                 for (int i = 0; i < Device.Screws.Length; i++)
@@ -253,15 +250,13 @@ namespace Restory
         private void Rebuild()
         {
             foreach (var h in hits) if (h != null) Destroy(h.gameObject);
-            foreach (var h in heads) if (h != null) Destroy(h.gameObject);
             hits.Clear();
-            heads.Clear();
             renderers.Clear();
             boundDevice = Device;
 
             for (int i = 0; i < Device.Screws.Length; i++)
             {
-                if (Device.Screws[i] == null) { hits.Add(null); heads.Add(null); renderers.Add(new Renderer[0]); continue; }
+                if (Device.Screws[i] == null) { hits.Add(null); renderers.Add(new Renderer[0]); continue; }
                 var go = new GameObject("ScrewHit_" + i);
                 go.transform.SetParent(transform, false);
                 var col = go.AddComponent<SphereCollider>();
@@ -270,32 +265,9 @@ namespace Restory
                 go.AddComponent<ScrewHandle>().Index = i;
                 hits.Add(go.transform);
 
-                var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                head.name = "ScrewHead_" + i;
-                Destroy(head.GetComponent<Collider>());
-                head.transform.SetParent(transform, false);
-                head.transform.localScale = Vector3.one * 0.024f;
-                head.GetComponent<Renderer>().sharedMaterial =
-                    MaterialUtil.Flat(new Color(1f, 0.78f, 0.22f));
-                heads.Add(head.transform);
-
                 var rs = Device.Screws[i].GetComponentsInChildren<Renderer>(true);
                 foreach (var r in rs) r.sharedMaterial.EnableKeyword("_EMISSION");
                 renderers.Add(rs);
-            }
-        }
-
-        private void UpdateHeadColors(RepairModel model)
-        {
-            if (model == null) return;
-            for (int i = 0; i < heads.Count; i++)
-            {
-                if (heads[i] == null) continue;
-                bool active = ScrewPlacements.CanRemove(model, i) ||
-                              (model.CoverClosed && ScrewPlacements.CanInstall(model, i));
-                var r = heads[i].GetComponent<Renderer>();
-                if (r != null)
-                    r.material.color = active ? new Color(1f, 0.78f, 0.22f) : new Color(0.35f, 0.26f, 0.12f);
             }
         }
 
@@ -305,7 +277,6 @@ namespace Restory
             {
                 if (i >= Device.Screws.Length || Device.Screws[i] == null) continue;
                 if (hits[i] != null) hits[i].position = Device.Screws[i].position;
-                if (heads[i] != null) heads[i].position = Device.Screws[i].position;
             }
         }
 

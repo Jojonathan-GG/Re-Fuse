@@ -177,7 +177,7 @@ namespace Restory
             Room.Interactive = true;
             Hud.ShowCloseShop(true);
             Hud.SetTask("Buka tirai toko");
-            Hud.Toast("Selamat datang di Restory.");
+            Hud.Toast("Selamat datang di Re:Fuse.");
         }
 
         public void ContinueGame()
@@ -385,7 +385,7 @@ namespace Restory
 
         private void ScheduleLaura()
         {
-            if (lauraScheduled) return;
+            if (lauraScheduled || !State.ShutterOpen) return;
             lauraScheduled = true;
             arrivalPending = true;
             StartCoroutine(LauraArrival());
@@ -400,7 +400,7 @@ namespace Restory
                 waited += Time.unscaledDeltaTime;
                 yield return null;
             }
-            if (Phase != Phase.Shop)
+            if (Phase != Phase.Shop || !State.ShutterOpen)
             {
                 lauraScheduled = false;
                 arrivalPending = false;
@@ -456,7 +456,7 @@ namespace Restory
                 waited += Time.unscaledDeltaTime;
                 yield return null;
             }
-            if (Phase != Phase.Shop)
+            if (Phase != Phase.Shop || !State.ShutterOpen)
             {
                 pakWiraScheduled = false;
                 arrivalPending = false;
@@ -906,7 +906,8 @@ namespace Restory
 
                     // Scripted customers take priority; they are retried if an
                     // earlier arrival was interrupted by the browser or a menu.
-                    if (State.Day == 1 && !State.TutorialDone && !lauraScheduled) ScheduleLaura();
+                    if (State.ShutterOpen && State.Day == 1 && !State.TutorialDone && !lauraScheduled)
+                        ScheduleLaura();
                     MaybeSchedulePakWira();
 
                     if (State.ShutterOpen && State.ActiveJob == null && !arrivalPending &&

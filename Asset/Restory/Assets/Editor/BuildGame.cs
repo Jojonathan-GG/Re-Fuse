@@ -11,7 +11,7 @@ namespace Restory.EditorTools
     {
         private const string ScenePath = "Assets/Scenes/Main.unity";
 
-        [MenuItem("Restory/Setup Project")]
+        [MenuItem("Re:Fuse/Setup Project")]
         public static void SetupProject()
         {
             CreateMainScene();
@@ -62,8 +62,8 @@ namespace Restory.EditorTools
 
         private static void ApplyPlayerSettings()
         {
-            PlayerSettings.companyName = "Restory";
-            PlayerSettings.productName = "Restory";
+            PlayerSettings.companyName = "ReFuse";
+            PlayerSettings.productName = "Re-Fuse";
             PlayerSettings.defaultScreenWidth = 1600;
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -71,7 +71,7 @@ namespace Restory.EditorTools
             PlayerSettings.runInBackground = true;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.usePlayerLog = true;
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Standalone, "com.restory.game");
+            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Standalone, "com.refuse.game");
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
 
             var assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
@@ -164,13 +164,13 @@ namespace Restory.EditorTools
             }
         }
 
-        [MenuItem("Restory/Build Windows")]
+        [MenuItem("Re:Fuse/Build Windows")]
         public static void BuildWindows()
         {
             SetupProject();
 
             string buildDir = Path.Combine(ProjectRoot, "Build");
-            string exePath = Path.Combine(buildDir, "Restory.exe");
+            string exePath = Path.Combine(buildDir, "Re-Fuse.exe");
             Directory.CreateDirectory(buildDir);
 
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);

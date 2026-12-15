@@ -7,7 +7,7 @@ namespace Restory
 {
     /// <summary>
     /// Scripted end-to-end run used by the build verification:
-    /// Restory.exe -autotest
+    /// Re-Fuse.exe -autotest
     /// Captures screenshots and writes Logs/autotest.log.
     /// </summary>
     public class AutoTest : MonoBehaviour

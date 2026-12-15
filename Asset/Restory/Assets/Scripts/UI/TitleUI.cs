@@ -43,7 +43,7 @@ namespace Restory
             var bottom = UIFactory.Panel(root, "BottomShade", new Color(0.03f, 0.02f, 0.02f, 0.78f),
                 new Vector2(0, 0), new Vector2(1, 0.42f), Vector2.zero, Vector2.zero);
 
-            var title = UIFactory.Label(root, "Restory", 118, new Color32(0xF2, 0xE6, 0xC8, 0xFF), TextAnchor.MiddleCenter, true);
+            var title = UIFactory.Label(root, "Re:Fuse", 118, new Color32(0xF2, 0xE6, 0xC8, 0xFF), TextAnchor.MiddleCenter, true);
             var trt = title.rectTransform;
             trt.anchorMin = new Vector2(0, 0.60f);
             trt.anchorMax = new Vector2(1, 0.85f);

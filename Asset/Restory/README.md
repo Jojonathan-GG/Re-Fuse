@@ -1,4 +1,4 @@
-# Restory
+# Re:Fuse
 
 A cozy electronics repair shop game set in a small Indonesian town in 2004.
 Repair laptops and PCs, talk to customers, buy parts and licenses, and keep the
@@ -7,6 +7,9 @@ shop open from 10:00 to 20:00.
 This repository contains a playable Unity 6 vertical slice (Days 1–2 plus an
 endless randomized job loop) built from the original game guide and the provided
 Blender/audio/illustration assets.
+
+The Unity project folder and code namespace keep the original `Restory` name for
+compatibility; the game title, window name and executable are **Re:Fuse**.
 
 ## Requirements
 
@@ -26,13 +29,13 @@ The scene contains a single `Bootstrap` object. The whole game (room, camera,
 lights, UI, audio) is created at runtime by `GameDirector`.
 
 If the scene is missing or you want to re-apply project settings, use the menu
-**Restory → Setup Project**. This creates the scene, sets the 1600×900 windowed
+**Re:Fuse → Setup Project**. This creates the scene, sets the 1600×900 windowed
 player, Linear color space, legacy Input Manager, sprite imports and FBX import
 settings.
 
 ## Build
 
-Menu: **Restory → Build Windows**, or from a terminal:
+Menu: **Re:Fuse → Build Windows**, or from a terminal:
 
 ```powershell
 & "C:\Program Files\Unity\Hub\Editor\6000.0.67f1\Editor\Unity.exe" `
@@ -42,7 +45,7 @@ Menu: **Restory → Build Windows**, or from a terminal:
   -quit -logFile "E:\blender\Asset-20261207T031345Z-1-001\Asset\Restory\Logs\build.log"
 ```
 
-The build is written to `Restory/Build/Restory.exe`. The log ends with
+The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 `BUILD_OK` on success.
 
 ## Controls
@@ -60,7 +63,7 @@ The build is written to `Restory/Build/Restory.exe`. The log ends with
 | Hint at the repair bench | **Space** |
 | Select a tool | Click a tool in the bottom tray |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
-| Remove a screw | Use the **Lepas baut** marker to auto-empty all screws into the tray, or select **Obeng** and hold a bright screw head (~0,35 dtk) |
+| Remove a screw | Use the **Lepas baut** marker to remove one screw into the tray (the marker advances to the next screw), or select **Obeng** and hold a bright screw head (~0,35 dtk) |
 | Install a screw | Drag the screw from the tray/mat to its hole and release |
 | Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
 | Move / rotate loose parts and screws | Right-drag or left-drag to place freely |
@@ -113,13 +116,13 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 24/24`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 37/37`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 
 ```powershell
 cd "<repo>"
-Restory\Build\Restory.exe -autotest -screen-width 1600 -screen-height 900 -screen-fullscreen 0
+Restory\Build\Re-Fuse.exe -autotest -screen-width 1600 -screen-height 900 -screen-fullscreen 0
 ```
 
 Expected last line: `AUTOTEST_OK`. Checkpoints cover title, shop, Laura dialogue,

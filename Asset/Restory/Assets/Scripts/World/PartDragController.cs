@@ -24,7 +24,8 @@ namespace Restory
         private int dragging = -1;
         private Vector3 dragPoint;
         private const float HitRadius = 0.045f;
-        private const float SocketRadius = 0.16f;
+        private const float SocketRadius = 0.18f;
+        private const float MatTopY = 0.758f;
 
         private void Awake()
         {
@@ -102,12 +103,8 @@ namespace Restory
             float enter;
             if (plane.Raycast(ray, out enter))
             {
-                dragPoint = ray.GetPoint(enter) + Vector3.up * 0.03f;
-                var bb = Device.WorldBounds;
-                if (dragPoint.x >= bb.min.x && dragPoint.x <= bb.max.x &&
-                    dragPoint.z >= bb.min.z && dragPoint.z <= bb.max.z &&
-                    dragPoint.y < bb.max.y + 0.02f)
-                    dragPoint.y = bb.max.y + 0.02f;
+                dragPoint = ray.GetPoint(enter);
+                dragPoint.y = DragHeight(t, dragPoint);
                 t.position = Vector3.Lerp(t.position, dragPoint, Time.deltaTime * 18f);
             }
 
@@ -123,6 +120,43 @@ namespace Restory
             BenchInputGuard.Release("part");
             Bench.BenchHud.HideCursorProgress();
             ClearHover();
+        }
+
+        /// <summary>
+        /// Keeps a dragged part just above whatever surface is directly beneath
+        /// it. Only renderers that overlap the part's footprint count, so a
+        /// raised cover does not lift every drop across the whole device.
+        /// </summary>
+        private float DragHeight(Transform dragged, Vector3 target)
+        {
+            Bounds foot;
+            var own = dragged != null ? dragged.GetComponentsInChildren<Renderer>(true) : null;
+            if (own != null && own.Length > 0)
+            {
+                foot = own[0].bounds;
+                for (int i = 1; i < own.Length; i++) foot.Encapsulate(own[i].bounds);
+                foot.center = new Vector3(target.x, foot.center.y, target.z);
+            }
+            else
+            {
+                foot = new Bounds(target, new Vector3(0.06f, 0.02f, 0.06f));
+            }
+
+            float surface = MatTopY;
+            var all = Device.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var r = all[i];
+                if (r == null || !r.enabled) continue;
+                if (r.transform == dragged || r.transform.IsChildOf(dragged)) continue;
+                var b = r.bounds;
+                if (b.max.x < foot.min.x || b.min.x > foot.max.x) continue;
+                if (b.max.z < foot.min.z || b.min.z > foot.max.z) continue;
+                if (b.max.y > surface) surface = b.max.y;
+            }
+
+            float half = Mathf.Max(0.004f, foot.extents.y);
+            return Mathf.Max(surface + half + 0.004f, MatTopY + 0.012f);
         }
 
         private void RestoreOverrides()

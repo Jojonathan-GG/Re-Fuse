@@ -40,7 +40,12 @@ namespace Restory
         {
             public Transform transform;
             public SpriteRenderer renderer;
+            public SpriteRenderer shadow;
+            public float t;
             public float speed;
+            public float phase;
+            public int lane;
+            public Color baseColor;
         }
 
         private const float ShutterClosedY = 1.35f;
@@ -111,12 +116,13 @@ namespace Restory
             clockMesh = ReplaceText(fakeClock, "ClockText", new Color(0.25f, 1f, 0.55f), 0.028f);
 
             var fakePrice = FindDeep(roomRoot, "Price");
-            moneyMesh = ReplaceText(fakePrice, "MoneyText", new Color(1f, 0.82f, 0.35f), 0.024f);
-            var display = FindDeep(roomRoot, "Display_Box");
-            if (display != null && moneyMesh != null)
+            moneyMesh = ReplaceText(fakePrice, "MoneyText", new Color(1f, 0.82f, 0.35f), 0.006f);
+            if (fakePrice != null && moneyMesh != null)
             {
-                moneyMesh.transform.position = display.position + new Vector3(0f, 0f, 0.012f);
-                moneyMesh.characterSize = 0.012f;
+                // The baked Price plane already sits on the register display;
+                // nudge it a couple of millimetres towards the player and keep
+                // the text small enough to stay inside the display window.
+                moneyMesh.transform.position = fakePrice.position + new Vector3(0f, 0f, 0.003f);
             }
 
             var doubleShutter = FindDeep(roomRoot, "Shutter_Blind");
@@ -125,8 +131,7 @@ namespace Restory
                     r.enabled = false;
 
             string[] toolProps = { "Loose_Screwdriver", "Precision_Driver", "Spudger", "Tweezers",
-                                   "Tool_Rack", "Brush_Cup", "Multimeter", "Thermal_Paste_Syringe",
-                                   "Counter_Ledge" };
+                                   "Tool_Rack", "Brush_Cup", "Multimeter", "Thermal_Paste_Syringe" };
             foreach (string name in toolProps)
             {
                 var node = FindDeep(roomRoot, name);
@@ -226,7 +231,9 @@ namespace Restory
             AddBox("FrameRight", new Vector3(0.915f, 1.33f, -0.56f), new Vector3(0.09f, 0.96f, 0.30f), wood);
             AddBox("Mullion", new Vector3(0f, 1.33f, -0.55f), new Vector3(0.05f, 0.86f, 0.12f), wood);
             AddBox("Transom", new Vector3(0f, 1.52f, -0.55f), new Vector3(1.80f, 0.045f, 0.10f), dark);
-            AddBox("Sill", new Vector3(0f, 0.85f, -0.38f), new Vector3(1.98f, 0.055f, 0.34f), wood);
+            // No extra sill beam here: the baked Counter_Ledge already forms the
+            // window ledge, and an overlay at y=0.85 used to cut through the
+            // cash register that sits on the desk below.
         }
 
         private void AddBox(string name, Vector3 pos, Vector3 size, Material mat)
@@ -307,6 +314,7 @@ namespace Restory
         private void BuildPedestrians()
         {
             var sprite = MakePersonSprite();
+            var shadowSprite = MakeShadowSprite();
             for (int i = 0; i < 8; i++)
             {
                 var go = new GameObject("Pedestrian_" + i);
@@ -314,18 +322,89 @@ namespace Restory
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = sprite;
                 sr.color = new Color(0.84f, 0.64f, 0.49f, 0.9f);
-                sr.sortingOrder = i % 2;
-                float x = -1.05f + i * 0.27f;
-                float z = i % 2 == 0 ? -1.42f : -1.24f;
-                go.transform.localPosition = new Vector3(x, 1.02f, z);
-                go.transform.localScale = Vector3.one * (i % 2 == 0 ? 0.28f : 0.34f);
+                sr.sortingOrder = 2;
+
+                var shadowGo = new GameObject("Shadow");
+                shadowGo.transform.SetParent(go.transform, false);
+                shadowGo.transform.localPosition = new Vector3(0f, 0.006f, 0.01f);
+                shadowGo.transform.localScale = new Vector3(0.58f, 0.20f, 1f);
+                var shadow = shadowGo.AddComponent<SpriteRenderer>();
+                shadow.sprite = shadowSprite;
+                shadow.color = new Color(0.03f, 0.03f, 0.05f, 0.24f);
+                shadow.sortingOrder = 1;
+
+                int lane = i % 2;
+                float t = Mathf.Repeat(i / 8f + 0.03f, 1f);
+                go.transform.localPosition = RoadPoint(t, lane);
+                float scale = RoadScale(t, lane);
+                go.transform.localScale = new Vector3(scale, scale, 1f);
                 pedestrians.Add(new Pedestrian
                 {
                     transform = go.transform,
                     renderer = sr,
-                    speed = 0.025f + (i % 4) * 0.012f
+                    shadow = shadow,
+                    t = t,
+                    speed = (0.016f + (i % 4) * 0.0045f) * (i % 3 == 0 ? -1f : 1f),
+                    phase = i * 1.7f,
+                    lane = lane,
+                    baseColor = PedestrianColor(i)
                 });
             }
+        }
+
+        private static Vector3 RoadPoint(float t, int lane)
+        {
+            float x = Mathf.Lerp(-1.16f, 1.16f, t);
+            float y = Mathf.Lerp(0.805f, 0.942f, Mathf.SmoothStep(0f, 1f, t));
+            // Stay on the painted street plane so the walkers share the
+            // background's perspective instead of drifting in front of it.
+            float z = Mathf.Lerp(-1.485f, -1.515f, Mathf.SmoothStep(0f, 1f, t));
+            if (lane == 1)
+            {
+                y += 0.006f;
+                z -= 0.012f;
+            }
+            return new Vector3(x, y, z);
+        }
+
+        private static float RoadScale(float t, int lane)
+        {
+            float s = Mathf.Lerp(0.36f, 0.25f, t);
+            return lane == 1 ? s * 0.94f : s;
+        }
+
+        private static Color PedestrianColor(int i)
+        {
+            switch (i % 5)
+            {
+                case 0: return new Color(0.80f, 0.61f, 0.47f, 0.94f);
+                case 1: return new Color(0.74f, 0.68f, 0.55f, 0.94f);
+                case 2: return new Color(0.55f, 0.62f, 0.67f, 0.94f);
+                case 3: return new Color(0.68f, 0.53f, 0.47f, 0.94f);
+                default: return new Color(0.83f, 0.74f, 0.58f, 0.94f);
+            }
+        }
+
+        private static Sprite MakeShadowSprite()
+        {
+            const int w = 32, h = 16;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = (x + 0.5f) / w * 2f - 1f;
+                    float dy = (y + 0.5f) / h * 2f - 1f;
+                    float d = dx * dx + dy * dy;
+                    float a = Mathf.Clamp01(1f - d) * 0.65f;
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            tex.filterMode = FilterMode.Bilinear;
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 64f);
         }
 
         private static Sprite MakePersonSprite()
@@ -337,10 +416,13 @@ namespace Restory
             {
                 for (int x = 0; x < w; x++)
                 {
-                    bool head = (x - 16) * (x - 16) + (y - 50) * (y - 50) < 42;
-                    bool body = x >= 10 && x <= 22 && y >= 18 && y < 46;
-                    bool legs = (x >= 11 && x <= 14 || x >= 18 && x <= 21) && y >= 2 && y < 18;
-                    px[y * w + x] = head || body || legs
+                    bool head = (x - 16) * (x - 16) + (y - 51) * (y - 51) < 40;
+                    bool neck = x >= 14 && x <= 18 && y >= 45 && y < 48;
+                    bool body = x >= 10 && x <= 22 && y >= 20 && y < 46;
+                    bool arms = (x >= 7 && x <= 10 || x >= 22 && x <= 25) && y >= 23 && y < 43;
+                    bool legs = (x >= 11 && x <= 15 || x >= 17 && x <= 21) && y >= 3 && y < 21;
+                    bool feet = (x >= 10 && x <= 15 || x >= 17 && x <= 22) && y >= 0 && y < 4;
+                    px[y * w + x] = head || neck || body || arms || legs || feet
                         ? new Color32(255, 255, 255, 255)
                         : new Color32(255, 255, 255, 0);
                 }
@@ -348,7 +430,7 @@ namespace Restory
             tex.SetPixels32(px);
             tex.Apply();
             tex.filterMode = FilterMode.Bilinear;
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 64f);
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.06f), 64f);
         }
 
         public void SetCustomerPortrait(Sprite sprite, bool visible)
@@ -373,22 +455,32 @@ namespace Restory
 
             UpdateWorkplaceNumbers();
             float n = DayNightCurve.Night(hour24);
-            float dark = Mathf.Clamp01((hour24 - 17f) / 3f);
+            float dark = Mathf.Clamp01((hour24 - 16.5f) / 2.5f);
             int active = Mathf.RoundToInt(Mathf.Lerp(8f, 2f, n));
             Color tint = Color.Lerp(new Color(0.84f, 0.64f, 0.49f, 0.9f),
-                new Color(0.10f, 0.14f, 0.26f, 0.85f), dark);
+                new Color(0.06f, 0.08f, 0.14f, 0.85f), dark);
             for (int i = 0; i < pedestrians.Count; i++)
             {
                 var p = pedestrians[i];
                 if (p.transform == null || p.renderer == null) continue;
-                p.renderer.enabled = i < active;
-                var pos = p.transform.localPosition;
-                pos.x += p.speed * dt * (i % 2 == 0 ? 1f : -1f);
-                if (pos.x > 1.2f) pos.x = -1.2f;
-                if (pos.x < -1.2f) pos.x = 1.2f;
-                pos.y = 1.02f + Mathf.Sin(pos.x * 1.6f) * 0.015f;
+                bool visible = i < active;
+                p.renderer.enabled = visible;
+                if (p.shadow != null) p.shadow.enabled = visible;
+                if (!visible) continue;
+
+                p.t = Mathf.Repeat(p.t + p.speed * dt, 1f);
+                Vector3 pos = RoadPoint(p.t, p.lane);
+                pos.y += Mathf.Abs(Mathf.Sin(Time.time * 5.4f + p.phase)) * 0.006f;
                 p.transform.localPosition = pos;
-                p.renderer.color = tint;
+                float scale = RoadScale(p.t, p.lane);
+                p.transform.localScale = new Vector3(scale, scale, 1f);
+
+                float fade = Mathf.Clamp01(Mathf.Min(p.t, 1f - p.t) * 12f);
+                Color c = Color.Lerp(p.baseColor, tint, dark);
+                c.a = p.baseColor.a * tint.a * fade;
+                p.renderer.color = c;
+                if (p.shadow != null)
+                    p.shadow.color = new Color(0.03f, 0.03f, 0.05f, 0.24f * fade);
             }
         }
 
