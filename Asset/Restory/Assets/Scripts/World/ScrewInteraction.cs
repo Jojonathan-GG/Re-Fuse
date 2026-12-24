@@ -80,7 +80,10 @@ namespace Restory
                 return;
             }
 
+            if (holding && !FacingCamera(holdIndex)) FinishHold(false, model);
+
             int hit = RaycastScrew();
+            if (hit >= 0 && !FacingCamera(hit)) hit = -1;
             bool removable = hit >= 0 && hit < Device.Screws.Length &&
                              !model.CoverOpen &&
                              ScrewPlacements.CanRemove(model, hit);
@@ -177,11 +180,20 @@ namespace Restory
             holdInstall = false;
         }
 
+        private bool FacingCamera(int index)
+        {
+            if (Device == null) return true;
+            cam = cam != null ? cam : Camera.main;
+            if (cam == null) return true;
+            return Device.ScrewFacingCamera(index, cam.transform.position);
+        }
+
         /// <summary>Test/debug hook: simulate turning one screw out, in order.</summary>
         public bool DebugRemove(int index)
         {
             var m = Bench == null ? null : Bench.Model;
             if (m == null || Device == null || !ScrewPlacements.CanRemove(m, index)) return false;
+            if (!FacingCamera(index)) return false;
             m.RemoveOneScrew();
             Device.PlayScrewRemoval(index);
             return true;
@@ -193,6 +205,7 @@ namespace Restory
             var m = Bench == null ? null : Bench.Model;
             if (m == null || Device == null || !m.CoverClosed ||
                 !ScrewPlacements.CanInstall(m, index)) return false;
+            if (!FacingCamera(index)) return false;
             if (!m.InstallScrew()) return false;
             Device.PlayScrewInstallOne(index);
             if (Bench.Job != null) JobPlacement.ClearPart(Bench.Job, "screw_" + index);

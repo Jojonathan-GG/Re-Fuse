@@ -514,7 +514,8 @@ namespace Restory
             {
                 if (!m.CoverOpenedOnce)
                 {
-                    if (m.ScrewsRemoved < m.ScrewTotal && hasScrewdriver)
+                    if (m.ScrewsRemoved < m.ScrewTotal && hasScrewdriver &&
+                        ScrewVisibleToCamera(dev, m.ScrewsRemoved))
                     {
                         list.Add(new Spec
                         {
@@ -539,7 +540,7 @@ namespace Restory
 
                 if (m.ScrewsInstalled < m.ScrewTotal)
                 {
-                    if (hasScrewdriver)
+                    if (hasScrewdriver && ScrewVisibleToCamera(dev, m.ScrewsInstalled))
                     {
                         int idx = m.ScrewsInstalled;
                         list.Add(new Spec
@@ -662,6 +663,12 @@ namespace Restory
             }
 
             return list;
+        }
+
+        private bool ScrewVisibleToCamera(RepairDevice dev, int index)
+        {
+            var cam = director != null && director.Rig != null ? director.Rig.Cam : null;
+            return cam == null || dev.ScrewFacingCamera(index, cam.transform.position);
         }
 
         private Spec RamSpec(RepairModel m, RepairDevice dev, int index)

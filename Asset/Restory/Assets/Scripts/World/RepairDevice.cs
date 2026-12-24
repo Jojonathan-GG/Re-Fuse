@@ -52,8 +52,8 @@ namespace Restory
         private Vector3 batteryPoint;
         private Vector3 ramPoint0;
         private Vector3 ramPoint1;
-        private Vector3 dustPoint;
-        private Vector3 powerPoint;
+        private Vector3 dustPointLocal;
+        private Vector3 powerPointLocal;
         private bool bound;
 
         private Vector3[] screwHomePos = new Vector3[0];
@@ -71,6 +71,7 @@ namespace Restory
         private Vector3 topLocalNormal = Vector3.up;
         private Vector3 openLocalNormal = Vector3.left;
         private Quaternion coverFlatWorldRot = Quaternion.identity;
+        private Bounds coverBounds;
         private Vector3 coverCenterOffsetWorld = Vector3.zero;
         private Vector3 coverHalfExtents = new Vector3(0.16f, 0.004f, 0.11f);
         private Bounds bodyBounds;
@@ -142,6 +143,7 @@ namespace Restory
                 coverFlatWorldRot = Cover.rotation;
                 coverCenterOffsetWorld = coverPoint - coverHome;
                 Bounds cb = BoundsOf(Cover.GetComponentsInChildren<Renderer>(true));
+                coverBounds = cb;
                 if (cb.size.sqrMagnitude > 0f) coverHalfExtents = cb.extents;
                 foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -162,6 +164,11 @@ namespace Restory
                 Vector3 park = Ram2.position + new Vector3(-0.27f, 0f, 0.10f);
                 ramPark1Local = modelRoot.InverseTransformPoint(park);
             }
+
+            // The source PC asset has its casing screws parked between the
+            // exploded panel and the case, which leaves them hovering above the
+            // closed panel. Seat them on the panel surface before caching home.
+            if (IsPc && Cover != null) SeatPcPanelScrews(instance);
 
             screwHomePos = new Vector3[Screws.Length];
             screwHomeLocal = new Vector3[Screws.Length];
@@ -185,9 +192,12 @@ namespace Restory
             Dust = dustList.ToArray();
 
             var startBounds = WorldBounds;
-            dustPoint = new Vector3(startBounds.center.x, startBounds.max.y + 0.02f, startBounds.center.z);
-            powerPoint = new Vector3(startBounds.max.x + 0.03f, startBounds.center.y, startBounds.center.z);
+            dustPointLocal = modelRoot.InverseTransformPoint(
+                new Vector3(startBounds.center.x, startBounds.max.y + 0.02f, startBounds.center.z));
+            powerPointLocal = modelRoot.InverseTransformPoint(
+                new Vector3(startBounds.max.x + 0.03f, startBounds.center.y, startBounds.center.z));
 
+            AttachComponentScrews(instance.transform);
             BuildPartBindings(instance, isPc);
             Bounds full = WorldBounds;
             if (isPc)
@@ -244,15 +254,7 @@ namespace Restory
             if (Ram2 != null)
                 AddBinding(Ram1Id, "RAM", Ram2, ramRootHome1Local, ramPark1Local);
 
-            Transform partsRoot = instance.transform;
-            // Some FBX imports keep a single root wrapper around the component
-            // children. Unwrap it so every top-level component is collectable.
-            while (partsRoot.childCount == 1)
-            {
-                var only = partsRoot.GetChild(0);
-                if (only.name.EndsWith("_Root", StringComparison.Ordinal)) partsRoot = only;
-                else break;
-            }
+            Transform partsRoot = PartsRoot(instance.transform);
 
             var children = new List<Transform>();
             for (int i = 0; i < partsRoot.childCount; i++) children.Add(partsRoot.GetChild(i));
@@ -263,6 +265,9 @@ namespace Restory
                 var child = children[i];
                 if (child == null) continue;
                 if (child == Cover || child == Battery || child == Ram1 || child == Ram2) continue;
+                // Small screws belong to their component (and are handled by
+                // the screwdriver for casing screws), never loose hand parts.
+                if (child.name.StartsWith("Screw_", StringComparison.Ordinal)) continue;
                 if (isPc)
                 {
                     if (child.name == "Case_Frame" || child.name == "Side_Panel_L") continue;
@@ -340,6 +345,116 @@ namespace Restory
                 case "PSU": return "PSU";
                 default: return raw.Replace('_', ' ');
             }
+        }
+
+        private static float ExtentAlong(Vector3 extents, Vector3 dir)
+        {
+            return Mathf.Abs(dir.x) * extents.x + Mathf.Abs(dir.y) * extents.y + Mathf.Abs(dir.z) * extents.z;
+        }
+
+        /// <summary>
+        /// Moves the PC casing screws from their exploded source position onto
+        /// the outer face of the closed side panel.
+        /// </summary>
+        private void SeatPcPanelScrews(GameObject instance)
+        {
+            if (coverBounds.size.sqrMagnitude < 1e-10f) return;
+            var frame = FindDeep(instance.transform, "Case_Frame");
+            if (frame == null) return;
+            Bounds fb = BoundsOf(frame.GetComponentsInChildren<Renderer>(true));
+            if (fb.size.sqrMagnitude < 1e-10f) return;
+            Vector3 outward = coverBounds.center - fb.center;
+            if (outward.sqrMagnitude < 1e-10f) return;
+            outward.Normalize();
+            float panelExtent = ExtentAlong(coverBounds.extents, outward);
+            for (int i = 0; i < Screws.Length; i++)
+            {
+                var s = Screws[i];
+                if (s == null) continue;
+                Bounds sb = BoundsOf(s.GetComponentsInChildren<Renderer>(true));
+                if (sb.size.sqrMagnitude < 1e-12f) continue;
+                float half = ExtentAlong(sb.extents, outward);
+                float current = Vector3.Dot(s.position - coverBounds.center, outward);
+                float desired = panelExtent + half - 0.0015f;
+                s.position += outward * (desired - current);
+            }
+        }
+
+        private static string[] ScrewOwnerCandidates(string screwName)
+        {
+            if (screwName.StartsWith("Screw_cover_", StringComparison.Ordinal) ||
+                screwName.StartsWith("Screw_panel_", StringComparison.Ordinal)) return null;
+            if (screwName.StartsWith("Screw_fan_front_", StringComparison.Ordinal))
+                return new[] { "Fan_Front_1", "Fan_Front_2" };
+            if (screwName.StartsWith("Screw_fan_rear_", StringComparison.Ordinal)) return new[] { "Fan_Rear" };
+            if (screwName.StartsWith("Screw_board_", StringComparison.Ordinal)) return new[] { "Motherboard" };
+            if (screwName.StartsWith("Screw_cooler_", StringComparison.Ordinal)) return new[] { "CPU_Cooler" };
+            if (screwName.StartsWith("Screw_gpu_", StringComparison.Ordinal)) return new[] { "GPU" };
+            if (screwName.StartsWith("Screw_hdd_", StringComparison.Ordinal)) return new[] { "HDD_3_5" };
+            if (screwName.StartsWith("Screw_psu_", StringComparison.Ordinal)) return new[] { "PSU" };
+            if (screwName.StartsWith("Screw_ssd_", StringComparison.Ordinal)) return new[] { "SSD_M2" };
+            if (screwName.StartsWith("Screw_battery_", StringComparison.Ordinal)) return new[] { "Battery" };
+            if (screwName.StartsWith("Screw_fan_", StringComparison.Ordinal)) return new[] { "CPU_Fan" };
+            if (screwName.StartsWith("Screw_heat_", StringComparison.Ordinal)) return new[] { "Heatsink" };
+            if (screwName.StartsWith("Screw_hinge_", StringComparison.Ordinal)) return new[] { "Hinge_L", "Hinge_R" };
+            if (screwName.StartsWith("Screw_wifi_", StringComparison.Ordinal)) return new[] { "WiFi_Card" };
+            if (screwName.StartsWith("Screw_cmos_", StringComparison.Ordinal)) return new[] { "CMOS_Cell" };
+            return null;
+        }
+
+        /// <summary>
+        /// Some FBX imports keep a single root wrapper around the component
+        /// children. Unwrap it so every top-level component is collectable.
+        /// </summary>
+        private static Transform PartsRoot(Transform instanceRoot)
+        {
+            Transform partsRoot = instanceRoot;
+            while (partsRoot.childCount == 1)
+            {
+                var only = partsRoot.GetChild(0);
+                if (only.name.EndsWith("_Root", StringComparison.Ordinal)) partsRoot = only;
+                else break;
+            }
+            return partsRoot;
+        }
+
+        /// <summary>
+        /// Component screws are separate top-level nodes in the source FBX.
+        /// Parent them to the component they hold so they travel with it and
+        /// never stay floating when that component is removed.
+        /// </summary>
+        private void AttachComponentScrews(Transform instanceRoot)
+        {
+            if (instanceRoot == null) return;
+            Transform partsRoot = PartsRoot(instanceRoot);
+            if (partsRoot == null) return;
+            var all = partsRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var screw = all[i];
+                if (screw == null || screw.parent != partsRoot) continue;
+                if (!screw.name.StartsWith("Screw_", StringComparison.Ordinal)) continue;
+                if (Array.IndexOf(Screws, screw) >= 0) continue;
+                var owners = ScrewOwnerCandidates(screw.name);
+                if (owners == null) continue;
+                Transform best = null;
+                float bestDist = float.MaxValue;
+                for (int j = 0; j < owners.Length; j++)
+                {
+                    var candidate = FindDeep(partsRoot, owners[j]);
+                    if (candidate == null || candidate == screw) continue;
+                    float d = (CenterOf(candidate) - screw.position).sqrMagnitude;
+                    if (d < bestDist) { bestDist = d; best = candidate; }
+                }
+                if (best != null) screw.SetParent(best, true);
+            }
+        }
+
+        public bool ScrewFacingCamera(int index, Vector3 cameraPosition)
+        {
+            if (index < 0 || index >= Screws.Length) return false;
+            Vector3 point = ScrewHome(index);
+            return PartDragResolver.FacesCamera(IsPc, "cover", SideNormalWorld, cameraPosition - point);
         }
 
         /// <summary>
@@ -479,12 +594,12 @@ namespace Restory
 
         public Vector3 DustPoint
         {
-            get { return dustPoint; }
+            get { return W(dustPointLocal); }
         }
 
         public Vector3 PowerPoint
         {
-            get { return powerPoint; }
+            get { return W(powerPointLocal); }
         }
 
         public Bounds WorldBounds
@@ -643,9 +758,14 @@ namespace Restory
 
         private void PlaceCoverOnDefaultMat(PartBinding cb)
         {
-            float targetX = MatRect.xMin + coverHalfExtents.x + 0.025f;
+            // Place the opened cover clear of the device to its left. Large
+            // covers (PC side panel) may overhang the mat edge, which is fine:
+            // loose parts are allowed anywhere on the desk.
+            float targetX = bodyBounds.min.x - coverHalfExtents.x - 0.03f;
             float targetZ = MatRect.center.y;
-            float targetY = MatTopY + coverHalfExtents.y + 0.012f;
+            float floor = PartDragResolver.SupportFloor(MatRect,
+                new Vector3(targetX, 0f, targetZ), MatTopY);
+            float targetY = floor + coverHalfExtents.y + 0.012f;
             Vector3 targetCenter = new Vector3(targetX, targetY, targetZ);
             cb.detached = true;
             cb.hasLoose = true;

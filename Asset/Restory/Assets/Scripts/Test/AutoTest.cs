@@ -80,6 +80,15 @@ namespace Restory
                 Check(laptop.CoverOpen, "LAPTOP_COVER_OPEN");
                 var laptopCover = laptopDev.FindBinding("cover");
                 Check(laptopCover != null && laptopCover.hasLoose, "LAPTOP_COVER_LOOSE_ON_MAT");
+                bool laptopScrewBinding = false;
+                foreach (var b in laptopDev.PartBindings)
+                    if (b.id != null && b.id.StartsWith("comp_Screw_", StringComparison.Ordinal))
+                        laptopScrewBinding = true;
+                Check(!laptopScrewBinding, "LAPTOP_NO_SCREW_PART_BINDINGS");
+                Check(AllComponentScrewsAttached(laptopDev), "LAPTOP_COMPONENT_SCREWS_ATTACHED");
+                for (int i = 0; i < laptop.ScrewTotal; i++)
+                    Check(Vector3.Distance(laptopDev.ScrewPoint(i), laptopDev.TrayPoint) < 0.07f,
+                        "LAPTOP_SCREW_IN_TRAY_" + i);
                 Check(laptopDev.PartBindings.Count >= 16, "LAPTOP_ALL_PARTS " + laptopDev.PartBindings.Count);
                 Check(laptopDev.FindBinding("comp_Speaker_L") != null, "LAPTOP_SPEAKER_BOUND");
                 Check(laptopDev.FindBinding("comp_Motherboard") != null, "LAPTOP_MOTHERBOARD_BOUND");
@@ -234,12 +243,31 @@ namespace Restory
                     Check(director.Bench.Screws != null && director.Bench.Screws.DebugRemove(i),
                         "PC_SCREW_REMOVE_" + i);
                 pcDev.ApplyAll();
+                Vector3 pcCoverScreen = director.Rig.Cam.WorldToScreenPoint(pcDev.CoverPoint);
+                string pickedPcCover = director.Bench.Parts != null
+                    ? director.Bench.Parts.DebugPickAt(new Vector2(pcCoverScreen.x, pcCoverScreen.y))
+                    : null;
+                Check(pickedPcCover == "cover", "PC_COVER_PICK " + pickedPcCover);
+                Check(director.Bench.Parts != null && !director.Bench.Parts.DebugRemove("comp_GPU"),
+                    "PC_PARTS_BLOCKED_UNTIL_COVER_OPEN");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "PC_COVER_REMOVE");
                 pcDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("09_pc_open");
                 var pcCover = pcDev.FindBinding("cover");
                 Check(pcCover != null && pcCover.hasLoose, "PC_COVER_LOOSE_ON_MAT");
+                Bounds pcCoverBounds = RendererBounds(pcCover.transform);
+                Check(pcCoverBounds.max.x <= pcDev.BodyBounds.min.x + 0.005f,
+                    "PC_COVER_BESIDE_DEVICE " + pcCoverBounds + " bodyMinX=" + pcDev.BodyBounds.min.x);
+                bool pcScrewBinding = false;
+                foreach (var b in pcDev.PartBindings)
+                    if (b.id != null && b.id.StartsWith("comp_Screw_", StringComparison.Ordinal))
+                        pcScrewBinding = true;
+                Check(!pcScrewBinding, "PC_NO_SCREW_PART_BINDINGS");
+                Check(AllComponentScrewsAttached(pcDev), "PC_COMPONENT_SCREWS_ATTACHED");
+                for (int i = 0; i < pc.ScrewTotal; i++)
+                    Check(Vector3.Distance(pcDev.ScrewPoint(i), pcDev.TrayPoint) < 0.07f,
+                        "PC_SCREW_IN_TRAY_" + i);
                 Check(pcDev.PartBindings.Count >= 12, "PC_ALL_PARTS " + pcDev.PartBindings.Count);
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_GPU"),
                     "PC_GPU_REMOVE");
@@ -283,6 +311,10 @@ namespace Restory
                     Check(director.Bench.Screws != null && director.Bench.Screws.DebugInstall(i),
                         "PC_SCREW_INSTALL_" + i);
                 pcDev.ApplyAll();
+                yield return new WaitForSecondsRealtime(0.35f);
+                Check(Vector3.Distance(pcDev.ScrewPoint(0), pcDev.ScrewHome(0)) < 0.01f &&
+                      pcDev.ScrewPoint(0).y < pcDev.CoverPoint.y + 0.05f,
+                    "PC_PANEL_SCREW_SEATED " + pcDev.ScrewPoint(0) + " cover=" + pcDev.CoverPoint);
 
                 string why;
                 bool ok = pc.PowerTest(out why);
@@ -491,6 +523,38 @@ namespace Restory
             string why;
             bool ok = m.PowerTest(out why);
             Log("ENDLESS_REPAIR " + (ok ? "OK" : "FAIL " + why));
+        }
+
+        private static bool AllComponentScrewsAttached(RepairDevice dev)
+        {
+            var all = dev.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var t = all[i];
+                if (t == null || !t.name.StartsWith("Screw_", StringComparison.Ordinal)) continue;
+                if (Array.IndexOf(dev.Screws, t) >= 0) continue;
+                bool attached = false;
+                for (int j = 0; j < dev.PartBindings.Count; j++)
+                {
+                    var b = dev.PartBindings[j];
+                    if (b != null && b.transform != null && t.IsChildOf(b.transform))
+                    {
+                        attached = true;
+                        break;
+                    }
+                }
+                if (!attached) return false;
+            }
+            return true;
+        }
+
+        private static Bounds RendererBounds(Transform t)
+        {
+            var rs = t.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return new Bounds(t.position, Vector3.zero);
+            Bounds b = rs[0].bounds;
+            for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            return b;
         }
 
         private IEnumerator WaitPhase(Phase phase, float timeout)

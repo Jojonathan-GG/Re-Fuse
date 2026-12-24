@@ -7,6 +7,10 @@ namespace Restory
     {
         public const float MagnetRadius = 0.18f;
         public const float SideFacingThreshold = 0.15f;
+        public const float DeskTopY = 0.75f;
+
+        /// <summary>Desk top area in world XZ where loose parts may rest.</summary>
+        public static readonly Rect DeskRect = new Rect(-1.50f, -0.50f, 3.00f, 1.00f);
 
         /// <summary>Parts are physically handled with the bare hand only.</summary>
         public static bool CanGrab(string tool)
@@ -44,14 +48,15 @@ namespace Restory
         }
 
         /// <summary>
-        /// Loose parts may be dropped anywhere on the mat, provided their whole
-        /// footprint stays on it and no device, tray or loose item overlaps.
+        /// Loose parts may be dropped anywhere on the desk (mat or off-mat),
+        /// provided their whole footprint stays on the desk and no device, tray
+        /// or loose item overlaps.
         /// </summary>
-        public static bool CanPlaceOnMat(Rect mat, Bounds footprint, IList<Bounds> obstacles)
+        public static bool CanPlaceLoose(Rect desk, Bounds footprint, IList<Bounds> obstacles)
         {
             const float eps = 0.001f;
-            if (footprint.min.x < mat.xMin - eps || footprint.max.x > mat.xMax + eps) return false;
-            if (footprint.min.z < mat.yMin - eps || footprint.max.z > mat.yMax + eps) return false;
+            if (footprint.min.x < desk.xMin - eps || footprint.max.x > desk.xMax + eps) return false;
+            if (footprint.min.z < desk.yMin - eps || footprint.max.z > desk.yMax + eps) return false;
             if (obstacles == null) return true;
             for (int i = 0; i < obstacles.Count; i++)
             {
@@ -62,6 +67,18 @@ namespace Restory
                     return false;
             }
             return true;
+        }
+
+        public static bool InsideXZ(Rect rect, Vector3 point)
+        {
+            return point.x >= rect.xMin && point.x <= rect.xMax &&
+                   point.z >= rect.yMin && point.z <= rect.yMax;
+        }
+
+        /// <summary>The mat is slightly taller than the bare desk top.</summary>
+        public static float SupportFloor(Rect mat, Vector3 point, float matTopY)
+        {
+            return InsideXZ(mat, point) ? matTopY : DeskTopY;
         }
 
         public static bool IsNear(Vector3 point, Vector3 socket, float radius)

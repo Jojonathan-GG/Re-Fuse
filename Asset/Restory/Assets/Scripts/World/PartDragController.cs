@@ -6,9 +6,9 @@ namespace Restory
 {
     /// <summary>
     /// Grab a loose component with the bare hand (Tangan) and drop it onto its
-    /// socket to install it, or onto the free mat to store it. Parts are picked
-    /// by their real mesh surface, obey side/tier access rules, and are never
-    /// magnetised while resting on the mat.
+    /// socket to install it, or anywhere on the desk (on or beside the mat) to
+    /// store it. Parts are picked by their real mesh surface, obey side/tier
+    /// access rules, and are never magnetised while resting on the desk.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public class PartDragController : MonoBehaviour
@@ -168,7 +168,7 @@ namespace Restory
             else
             {
                 progress = 0f;
-                label = "Seret ke soket / ke mat";
+                label = "Seret ke soket / ke meja";
             }
             Bench.BenchHud.ShowCursorProgress(progress, label);
 
@@ -202,7 +202,9 @@ namespace Restory
                 foot = new Bounds(target, new Vector3(0.06f, 0.02f, 0.06f));
             }
 
-            float surface = MatTopY;
+            var mat = Bench != null ? Bench.MatRect : Device.MatRect;
+            float floor = PartDragResolver.SupportFloor(mat, target, MatTopY);
+            float surface = floor;
             var all = Device.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < all.Length; i++)
             {
@@ -216,7 +218,7 @@ namespace Restory
             }
 
             float half = Mathf.Max(0.004f, foot.extents.y);
-            return Mathf.Max(surface + half + 0.006f, MatTopY + half + 0.012f);
+            return Mathf.Max(surface + half + 0.006f, floor + half + 0.012f);
         }
 
         /// <summary>
@@ -282,9 +284,9 @@ namespace Restory
                 return;
             }
 
-            if (!CanDropOnMat(id, t))
+            if (!CanDropLoose(id, t))
             {
-                RejectDrop(t, "Tempat di matras terhalang");
+                RejectDrop(t, "Tempat itu terhalang");
                 return;
             }
             if (!SetLoosePart(m, id, dropPos, dropRot))
@@ -396,9 +398,8 @@ namespace Restory
             return true;
         }
 
-        private bool CanDropOnMat(string id, Transform t)
+        private bool CanDropLoose(string id, Transform t)
         {
-            var mat = Bench != null ? Bench.MatRect : Device.MatRect;
             var dragRenderers = t != null ? t.GetComponentsInChildren<Renderer>(true) : null;
             Bounds footprint = BoundsOf(dragRenderers);
             if (footprint.size.sqrMagnitude < 1e-12f)
@@ -415,7 +416,7 @@ namespace Restory
                 Bounds ob = BoundsOf(b.renderers);
                 if (ob.size.sqrMagnitude > 1e-10f) dropObstacles.Add(ob);
             }
-            return PartDragResolver.CanPlaceOnMat(mat, footprint, dropObstacles);
+            return PartDragResolver.CanPlaceLoose(PartDragResolver.DeskRect, footprint, dropObstacles);
         }
 
         private bool CanSeatPart(RepairModel m, string id, out string reason)
@@ -613,7 +614,9 @@ namespace Restory
                     return m.CoverOpen;
                 default:
                     if (!PartDragResolver.IsGenericComponent(id)) return false;
-                    bool accessible = Device.IsPc || PartDragResolver.IsLaptopTopPart(id) || m.CoverOpen;
+                    // Laptop top-side parts are accessible from outside, but
+                    // every internal part (laptop or PC) needs the cover open.
+                    bool accessible = PartDragResolver.IsLaptopTopPart(id) || m.CoverOpen;
                     return accessible;
             }
         }

@@ -20,19 +20,29 @@ public class PartAccessTests
     }
 
     [Test]
-    public void parts_can_be_placed_anywhere_on_the_free_mat_but_not_on_obstacles_or_outside()
+    public void parts_can_be_placed_on_or_outside_the_mat_but_not_on_obstacles_or_off_the_desk()
     {
+        var desk = PartDragResolver.DeskRect;
         var free = new Bounds(new Vector3(-0.40f, 0.78f, 0.18f), new Vector3(0.18f, 0.02f, 0.20f));
         var obstacle = new Bounds(new Vector3(0.05f, 0.78f, 0.18f), new Vector3(0.30f, 0.06f, 0.30f));
         var obstacles = new List<Bounds> { obstacle };
 
-        Assert.IsTrue(PartDragResolver.CanPlaceOnMat(Mat, free, obstacles),
+        Assert.IsTrue(PartDragResolver.CanPlaceLoose(desk, free, obstacles),
             "open space on the mat must accept a loose part");
-        Assert.IsFalse(PartDragResolver.CanPlaceOnMat(Mat, obstacle, obstacles),
+        Assert.IsTrue(PartDragResolver.CanPlaceLoose(
+            desk, new Bounds(new Vector3(0.90f, 0.78f, 0.18f), new Vector3(0.18f, 0.02f, 0.20f)), obstacles),
+            "loose parts may also rest on the desk outside the mat");
+        Assert.IsTrue(PartDragResolver.CanPlaceLoose(
+            desk, new Bounds(new Vector3(0.60f, 0.78f, 0.18f), new Vector3(0.18f, 0.02f, 0.2f)), obstacles),
+            "a part sitting across the mat edge is allowed");
+        Assert.IsFalse(PartDragResolver.CanPlaceLoose(desk, obstacle, obstacles),
             "a spot occupied by the device or another item must be rejected");
-        Assert.IsFalse(PartDragResolver.CanPlaceOnMat(
-            Mat, new Bounds(new Vector3(0.60f, 0.78f, 0.18f), new Vector3(0.18f, 0.02f, 0.2f)), obstacles),
-            "a part hanging off the edge of the mat must be rejected separately");
+        Assert.IsFalse(PartDragResolver.CanPlaceLoose(
+            desk, new Bounds(new Vector3(1.60f, 0.78f, 0.18f), new Vector3(0.18f, 0.02f, 0.2f)), obstacles),
+            "parts cannot be dropped past the edge of the desk");
+
+        Assert.AreEqual(0.758f, PartDragResolver.SupportFloor(Mat, new Vector3(-0.40f, 0f, 0.18f), 0.758f), 0.0001f);
+        Assert.AreEqual(PartDragResolver.DeskTopY, PartDragResolver.SupportFloor(Mat, new Vector3(0.90f, 0f, 0.18f), 0.758f), 0.0001f);
     }
 
     [Test]
