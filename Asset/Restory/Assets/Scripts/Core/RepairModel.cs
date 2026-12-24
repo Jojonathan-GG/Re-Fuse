@@ -160,7 +160,9 @@ namespace Restory
 
         public bool CanRemoveBattery()
         {
-            return NeedsBatteryReplacement && CoverOpen && !BatteryRemoved;
+            if (!NeedsBatteryReplacement || !CoverOpen) return false;
+            // The battery stays physically removable after it has been replaced.
+            return !(BatteryRemoved && !BatteryInstalled);
         }
 
         public void RemoveBattery()
@@ -204,7 +206,8 @@ namespace Restory
         {
             if (!CoverOpen || !NeedsRamService || !RamRemovalRequired) return false;
             if (index < 0 || index >= 2) return false;
-            return !ramRemoved[index];
+            // Installed replacement RAM can still be pulled out again for tinkering.
+            return !(ramRemoved[index] && !ramInstalled[index]);
         }
 
         public bool RemoveRam(int index)
@@ -212,8 +215,14 @@ namespace Restory
             if (!CanRemoveRam(index)) return false;
             ramRemoved[index] = true;
             ramInstalled[index] = false;
-            RamRemoved++;
-            RamReseated = false;
+            RamRemoved = 0;
+            RamSeated = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                if (ramRemoved[i]) RamRemoved++;
+                if (ramInstalled[i]) RamSeated++;
+            }
+            RamReseated = RamSeated >= RamNeeded;
             return true;
         }
 

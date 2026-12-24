@@ -99,6 +99,43 @@ public class RepairModelTests
     }
 
     [Test]
+    public void Laptop_BatteryCanBeRemovedAgainAfterInstalling()
+    {
+        var m = RepairModel.Laptop("battery_dead");
+        RemoveAllScrews(m);
+        m.OpenCover();
+        Assert.IsTrue(m.CanRemoveBattery());
+        m.RemoveBattery();
+        Assert.IsTrue(m.CanInstallBattery());
+        m.InstallBattery();
+        Assert.IsTrue(m.CanRemoveBattery(), "installed battery stays removable for tinkering");
+        m.RemoveBattery();
+        Assert.IsFalse(m.BatteryInstalled);
+        m.InstallBattery();
+        Assert.IsTrue(m.BatteryInstalled);
+    }
+
+    [Test]
+    public void Laptop_RamCanBeRemovedAgainAfterInstalling()
+    {
+        var m = RepairModel.Laptop("ram_dead");
+        RemoveAllScrews(m);
+        m.OpenCover();
+        m.RemoveRam(0);
+        m.RemoveRam(1);
+        m.InstallRam(0);
+        m.InstallRam(1);
+        Assert.IsTrue(m.RamReseated);
+        Assert.IsTrue(m.CanRemoveRam(0), "installed RAM stays removable for tinkering");
+        Assert.IsTrue(m.RemoveRam(0));
+        Assert.IsFalse(m.RamReseated);
+        Assert.AreEqual(1, m.RamSeated);
+        Assert.IsTrue(m.CanInstallRam(0));
+        Assert.IsTrue(m.InstallRam(0));
+        Assert.IsTrue(m.RamReseated);
+    }
+
+    [Test]
     public void Laptop_CleaningJob_NeedsDustCleanedBeforePowerTest()
     {
         var m = RepairModel.Laptop("dust_clog");

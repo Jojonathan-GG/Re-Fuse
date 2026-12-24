@@ -4,7 +4,7 @@ namespace Restory
 {
     public static class PartDragResolver
     {
-        public const float MagnetRadius = 0.22f;
+        public const float MagnetRadius = 0.18f;
 
         /// <summary>Parts are physically handled with the bare hand only.</summary>
         public static bool CanGrab(string tool)
@@ -37,7 +37,14 @@ namespace Restory
 
         public static bool IsKnownPart(string partId)
         {
-            return partId == "battery" || partId.StartsWith("ram") || partId == "cover";
+            if (string.IsNullOrEmpty(partId)) return false;
+            return partId == "battery" || partId.StartsWith("ram") ||
+                   partId == "cover" || partId.StartsWith("comp_");
+        }
+
+        public static bool IsGenericComponent(string partId)
+        {
+            return !string.IsNullOrEmpty(partId) && partId.StartsWith("comp_");
         }
 
         public static bool CanInstall(string partId, bool nearSocket)

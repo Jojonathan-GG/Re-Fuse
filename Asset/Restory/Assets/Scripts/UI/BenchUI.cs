@@ -417,7 +417,7 @@ namespace Restory
                 if (m.NeedsCleaning)
                     s += (m.Dirt <= 0.05f ? "[x] " : "[ ] ") + "Bersihkan debu  " + Mathf.RoundToInt((1f - m.Dirt) * 100f) + "%\n";
                 s += (m.CoverClosed && m.CoverOpenedOnce ? "[x] " : "[ ] ") + "Pasang tutup\n";
-                s += (m.ScrewsInstalled >= 4 ? "[x] " : "[ ] ") + "Pasang baut  " + m.ScrewsInstalled + "/" + m.ScrewTotal + "\n";
+                s += (m.ScrewsInstalled >= m.ScrewTotal ? "[x] " : "[ ] ") + "Pasang baut  " + m.ScrewsInstalled + "/" + m.ScrewTotal + "\n";
             }
             s += (m.Fixed ? "[x] " : "[ ] ") + "Uji nyala";
             checklistText.text = s;
@@ -429,7 +429,19 @@ namespace Restory
                                  RepairModel.FaultLabel(pc ? "pc" : "laptop", m.Fault);
             }
 
-            taskLine.text = "Tangan: seret bagian · Obeng: tahan baut\nEsc = keluar · Spasi = petunjuk";
+            bool screwTurn = m.CoverClosed && !m.Fixed &&
+                ((!m.CoverOpenedOnce && m.ScrewsRemoved < m.ScrewTotal) ||
+                 (m.CoverOpenedOnce && m.ScrewsInstalled < m.ScrewTotal));
+            if (screwTurn)
+            {
+                taskLine.text = ScrewPlacements.HasDriver(tool)
+                    ? "Obeng: tahan baut untuk melepas/memasang\nEsc = keluar · Spasi = petunjuk"
+                    : "Pilih Obeng untuk melepas/memasang baut";
+            }
+            else
+            {
+                taskLine.text = "Tangan: seret komponen · Obeng: tahan baut\nEsc = keluar · Spasi = petunjuk";
+            }
         }
 
         private List<Spec> BuildSpecs()
@@ -441,14 +453,13 @@ namespace Restory
 
             if (m.Fixed) return list;
 
-            bool hasScrewdriver = tool == "screwdriver" || tool == "electric";
-            bool fast = tool == "electric";
+            bool hasScrewdriver = ScrewPlacements.HasDriver(tool);
 
             if (!m.CoverOpen)
             {
                 if (!m.CoverOpenedOnce)
                 {
-                    if (m.ScrewsRemoved < m.ScrewTotal)
+                    if (m.ScrewsRemoved < m.ScrewTotal && hasScrewdriver)
                     {
                         list.Add(new Spec
                         {
@@ -464,6 +475,32 @@ namespace Restory
                                     dev.PlayScrewRemoval(idx);
                                     if (AudioManager.I != null)
                                         AudioManager.I.Sfx("SFX/tools/screw_unscrew", 0.9f);
+                                }
+                            }
+                        });
+                    }
+                    return list;
+                }
+
+                if (m.ScrewsInstalled < m.ScrewTotal)
+                {
+                    if (hasScrewdriver)
+                    {
+                        int idx = m.ScrewsInstalled;
+                        list.Add(new Spec
+                        {
+                            world = dev.ScrewHome(idx),
+                            label = "Pasang\nbaut " + (idx + 1) + "/" + m.ScrewTotal,
+                            need = 0.15f,
+                            size = 74f,
+                            done = () =>
+                            {
+                                if (m.InstallScrew())
+                                {
+                                    dev.PlayScrewInstallOne(idx);
+                                    if (bench.Job != null) JobPlacement.ClearPart(bench.Job, "screw_" + idx);
+                                    if (AudioManager.I != null)
+                                        AudioManager.I.Sfx("SFX/tools/screw_tighten", 0.9f);
                                 }
                             }
                         });
@@ -596,6 +633,7 @@ namespace Restory
 
         private bool InstallBattery(RepairModel m, RepairDevice dev)
         {
+            if (!m.CanInstallBattery()) return false;
             var state = director != null ? director.State : null;
             var job = state != null ? state.ActiveJob : null;
             bool supplied = job != null && job.suppliedBattery;
@@ -701,7 +739,7 @@ namespace Restory
             {
                 if (!m.RamReseated) return "Pilih Tangan, lalu seret modul RAM ke soketnya satu per satu.";
                 if (!m.CoverClosed) return "Seret panel samping kembali ke soketnya dengan Tangan.";
-                if (m.ScrewsInstalled < m.ScrewTotal) return "Seret baut dari nampan ke lubangnya satu per satu.";
+                if (m.ScrewsInstalled < m.ScrewTotal) return "Pilih Obeng, lalu tahan tombol Pasang baut sampai penuh.";
             }
             else
             {
@@ -722,7 +760,7 @@ namespace Restory
                     }
                 }
                 if (!m.CoverClosed) return "Seret tutup bawah kembali ke soketnya dengan Tangan.";
-                if (m.ScrewsInstalled < 4) return "Seret baut dari nampan ke lubangnya satu per satu.";
+                if (m.ScrewsInstalled < m.ScrewTotal) return "Pilih Obeng, lalu tahan tombol Pasang baut sampai penuh.";
             }
             return "Tekan Uji Nyala.";
         }

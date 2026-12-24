@@ -45,9 +45,20 @@ public class PartDragTests
     public void magnet_catches_parts_near_their_home_socket()
     {
         var socket = new Vector3(0f, 0.8f, 0.2f);
-        Assert.GreaterOrEqual(PartDragResolver.MagnetRadius, 0.20f);
-        Assert.IsTrue(PartDragResolver.WithinMagnet(socket + new Vector3(0.16f, 0.3f, 0.08f), socket),
-            "battery/RAM held close to the home socket must be caught by the magnet");
-        Assert.IsFalse(PartDragResolver.WithinMagnet(socket + new Vector3(0.35f, 0f, 0f), socket));
+        Assert.AreEqual(0.18f, PartDragResolver.MagnetRadius, 0.001f,
+            "magnet reach should be slightly weaker than before");
+        Assert.IsTrue(PartDragResolver.WithinMagnet(socket + new Vector3(0.14f, 0.3f, 0.05f), socket),
+            "parts held close to the home socket must still be caught by the magnet");
+        Assert.IsFalse(PartDragResolver.WithinMagnet(socket + new Vector3(0.19f, 0f, 0f), socket),
+            "parts outside the reduced magnet radius should not snap");
+    }
+
+    [Test]
+    public void any_physical_component_is_a_known_draggable_part()
+    {
+        Assert.IsTrue(PartDragResolver.IsKnownPart("comp_Motherboard"));
+        Assert.IsTrue(PartDragResolver.IsKnownPart("comp_Speaker_L"));
+        Assert.IsTrue(PartDragResolver.IsKnownPart("ram0"));
+        Assert.IsFalse(PartDragResolver.IsKnownPart("mystery"));
     }
 }

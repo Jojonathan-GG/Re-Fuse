@@ -68,6 +68,17 @@ namespace Restory
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("05_inside");
                 Check(laptop.CoverOpen, "LAPTOP_COVER_OPEN");
+                Check(laptopDev.PartBindings.Count >= 16, "LAPTOP_ALL_PARTS " + laptopDev.PartBindings.Count);
+                Check(laptopDev.FindBinding("comp_Speaker_L") != null, "LAPTOP_SPEAKER_BOUND");
+                Check(laptopDev.FindBinding("comp_Motherboard") != null, "LAPTOP_MOTHERBOARD_BOUND");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_Speaker_L"),
+                    "LAPTOP_SPEAKER_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_Speaker_L"),
+                    "LAPTOP_SPEAKER_INSTALL");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_Motherboard"),
+                    "LAPTOP_MOTHERBOARD_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_Motherboard"),
+                    "LAPTOP_MOTHERBOARD_INSTALL");
 
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("battery"), "LAPTOP_BATTERY_REMOVE");
                 laptopDev.ApplyAll();
@@ -175,6 +186,11 @@ namespace Restory
                 pcDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("09_pc_open");
+                Check(pcDev.PartBindings.Count >= 12, "PC_ALL_PARTS " + pcDev.PartBindings.Count);
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_GPU"),
+                    "PC_GPU_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_GPU"),
+                    "PC_GPU_INSTALL");
 
                 pc.Spray(6f);
                 pc.Brush(6f);
@@ -225,6 +241,14 @@ namespace Restory
                 rd.ApplyAll();
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "RAM_COVER_REMOVE");
                 rd.ApplyAll();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("battery"),
+                    "RAM_OPTIONAL_BATTERY_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("battery"),
+                    "RAM_OPTIONAL_BATTERY_INSTALL");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_Speaker_R"),
+                    "RAM_OPTIONAL_SPEAKER_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_Speaker_R"),
+                    "RAM_OPTIONAL_SPEAKER_INSTALL");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram0"), "RAM_REMOVE_0");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram1"), "RAM_REMOVE_1");
                 rd.ApplyAll();

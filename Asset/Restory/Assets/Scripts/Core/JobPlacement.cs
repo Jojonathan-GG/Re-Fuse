@@ -48,6 +48,20 @@ namespace Restory
             return true;
         }
 
+        public static bool TryGetPart(RepairJob job, string id, out Vector3 pos, out Quaternion rot)
+        {
+            var p = Find(job, id);
+            if (p == null)
+            {
+                pos = Vector3.zero;
+                rot = Quaternion.identity;
+                return false;
+            }
+            pos = p.pos;
+            rot = p.rot;
+            return true;
+        }
+
         public static bool HasPart(RepairJob job, string id)
         {
             return Find(job, id) != null;

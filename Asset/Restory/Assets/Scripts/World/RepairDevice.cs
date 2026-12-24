@@ -4,6 +4,26 @@ using UnityEngine;
 
 namespace Restory
 {
+    /// <summary>
+    /// Runtime binding for one physical component that can be detached with
+    /// Tangan and placed back onto its home socket.
+    /// </summary>
+    public class PartBinding
+    {
+        public string id;
+        public string label;
+        public Transform transform;
+        public Renderer[] renderers;
+        public Vector3 homeLocalPos;
+        public Quaternion homeLocalRot = Quaternion.identity;
+        public Vector3 homeCenterLocal;
+        public Vector3 parkLocal;
+        public bool detached;
+        public bool hasLoose;
+        public Vector3 loosePos;
+        public Quaternion looseRot = Quaternion.identity;
+    }
+
     public class RepairDevice : MonoBehaviour
     {
         public RepairModel Model;
@@ -16,6 +36,13 @@ namespace Restory
         public Transform Ram1;
         public Transform Ram2;
         public Renderer[] Dust = new Renderer[0];
+
+        private const string CoverId = "cover";
+        private const string BatteryId = "battery";
+        private const string Ram0Id = "ram0";
+        private const string Ram1Id = "ram1";
+
+        private readonly List<PartBinding> partBindings = new List<PartBinding>();
 
         private Vector3 coverHome;
         private Vector3 coverSeat;
@@ -33,6 +60,7 @@ namespace Restory
         private Vector3[] screwHomeLocal = new Vector3[0];
         private Transform modelRoot;
         private Vector3 coverHomeLocal, coverSeatLocal, batteryHomeLocal, batteryParkLocal;
+        private Vector3 coverPointLocal, batteryPointLocal;
         private Vector3 ramPoint0Local, ramPoint1Local;
         private Vector3 ramRootHome0Local, ramRootHome1Local;
         private Vector3 ramPark0Local, ramPark1Local;
@@ -41,12 +69,15 @@ namespace Restory
         private bool hasTray;
         private int screwAnims;
 
+        public IReadOnlyList<PartBinding> PartBindings { get { return partBindings; } }
+
         public void Bind(RepairModel model, GameObject instance, bool isPc)
         {
             Model = model;
             Instance = instance;
             IsPc = isPc;
             modelRoot = instance.transform;
+            partBindings.Clear();
 
             if (isPc)
             {
@@ -71,6 +102,7 @@ namespace Restory
                 batteryPoint = CenterOf(Battery);
                 batteryHomeLocal = modelRoot.InverseTransformPoint(batteryHome);
                 batteryParkLocal = modelRoot.InverseTransformPoint(batteryPark);
+                batteryPointLocal = modelRoot.InverseTransformPoint(batteryPoint);
             }
             if (Cover != null)
             {
@@ -85,6 +117,7 @@ namespace Restory
                 coverSeat = coverHome + outward.normalized * 0.0022f;
                 coverHomeLocal = modelRoot.InverseTransformPoint(coverHome);
                 coverSeatLocal = modelRoot.InverseTransformPoint(coverSeat);
+                coverPointLocal = modelRoot.InverseTransformPoint(coverPoint);
                 foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -130,8 +163,118 @@ namespace Restory
             dustPoint = new Vector3(startBounds.center.x, startBounds.max.y + 0.02f, startBounds.center.z);
             powerPoint = new Vector3(startBounds.max.x + 0.03f, startBounds.center.y, startBounds.center.z);
 
+            BuildPartBindings(instance, isPc);
             bound = true;
             ApplyAll();
+        }
+
+        private void BuildPartBindings(GameObject instance, bool isPc)
+        {
+            if (Cover != null)
+                AddBinding(CoverId, IsPc ? "panel" : "tutup", Cover, coverHomeLocal, Vector3.zero);
+            if (Battery != null)
+                AddBinding(BatteryId, "baterai", Battery, batteryHomeLocal, batteryParkLocal);
+            if (Ram1 != null)
+                AddBinding(Ram0Id, "RAM", Ram1, ramRootHome0Local, ramPark0Local);
+            if (Ram2 != null)
+                AddBinding(Ram1Id, "RAM", Ram2, ramRootHome1Local, ramPark1Local);
+
+            Transform partsRoot = instance.transform;
+            // Some FBX imports keep a single root wrapper around the component
+            // children. Unwrap it so every top-level component is collectable.
+            while (partsRoot.childCount == 1)
+            {
+                var only = partsRoot.GetChild(0);
+                if (only.name.EndsWith("_Root", StringComparison.Ordinal)) partsRoot = only;
+                else break;
+            }
+
+            var children = new List<Transform>();
+            for (int i = 0; i < partsRoot.childCount; i++) children.Add(partsRoot.GetChild(i));
+            children.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+
+            for (int i = 0; i < children.Count; i++)
+            {
+                var child = children[i];
+                if (child == null) continue;
+                if (child == Cover || child == Battery || child == Ram1 || child == Ram2) continue;
+                if (isPc)
+                {
+                    if (child.name == "Case_Frame" || child.name == "Side_Panel_L") continue;
+                }
+                else
+                {
+                    if (child.name == "Top_Case" || child.name == "Bottom_Cover") continue;
+                }
+                var rs = child.GetComponentsInChildren<Renderer>(true);
+                if (rs.Length == 0) continue;
+                Vector3 park = modelRoot.InverseTransformPoint(
+                    CenterOf(child) + new Vector3(-0.20f, 0f, 0.14f));
+                AddGenericBinding("comp_" + child.name, LabelForComponent(child.name), child, park);
+            }
+        }
+
+        private void AddBinding(string id, string label, Transform part, Vector3 homeLocal, Vector3 parkLocal)
+        {
+            if (part == null) return;
+            var b = new PartBinding
+            {
+                id = id,
+                label = label,
+                transform = part,
+                renderers = part.GetComponentsInChildren<Renderer>(true),
+                homeLocalPos = homeLocal,
+                homeLocalRot = part.localRotation,
+                homeCenterLocal = modelRoot.InverseTransformPoint(CenterOf(part)),
+                parkLocal = parkLocal
+            };
+            partBindings.Add(b);
+        }
+
+        private void AddGenericBinding(string id, string label, Transform part, Vector3 parkLocal)
+        {
+            if (part == null) return;
+            var b = new PartBinding
+            {
+                id = id,
+                label = label,
+                transform = part,
+                renderers = part.GetComponentsInChildren<Renderer>(true),
+                homeLocalPos = modelRoot.InverseTransformPoint(part.position),
+                homeLocalRot = part.localRotation,
+                homeCenterLocal = modelRoot.InverseTransformPoint(CenterOf(part)),
+                parkLocal = parkLocal
+            };
+            partBindings.Add(b);
+        }
+
+        private static string LabelForComponent(string raw)
+        {
+            switch (raw)
+            {
+                case "CMOS_Cell": return "Baterai CMOS";
+                case "CPU_Fan": return "Kipas CPU";
+                case "CPU_Cooler": return "Pendingin CPU";
+                case "Display_Lid": return "Layar";
+                case "Heatsink": return "Heatsink";
+                case "Hinge_L": return "Engsel L";
+                case "Hinge_R": return "Engsel R";
+                case "Keyboard": return "Keyboard";
+                case "Motherboard": return "Motherboard";
+                case "SSD_M2": return "SSD M.2";
+                case "Speaker_L": return "Speaker L";
+                case "Speaker_R": return "Speaker R";
+                case "Trackpad": return "Trackpad";
+                case "WiFi_Card": return "Kartu WiFi";
+                case "CPU": return "CPU";
+                case "Fan_Front_1": return "Kipas Depan 1";
+                case "Fan_Front_2": return "Kipas Depan 2";
+                case "Fan_Rear": return "Kipas Belakang";
+                case "GPU": return "GPU";
+                case "HDD_3_5": return "HDD";
+                case "PSU": return "PSU";
+                default: return raw.Replace('_', ' ');
+            }
         }
 
         /// <summary>
@@ -188,18 +331,85 @@ namespace Restory
 
         public Vector3 CoverPoint
         {
-            get { return Cover != null ? coverPoint : transform.position; }
+            get { return Cover != null ? W(coverPointLocal) : transform.position; }
         }
 
         public Vector3 BatteryPoint
         {
-            get { return Battery != null ? batteryPoint : transform.position; }
+            get { return Battery != null ? W(batteryPointLocal) : transform.position; }
         }
 
         public Vector3 RamPoint(int index)
         {
-            if (index == 0) return Ram1 != null ? ramPoint0 : transform.position;
-            return Ram2 != null ? ramPoint1 : transform.position;
+            if (index == 0) return Ram1 != null ? W(ramPoint0Local) : transform.position;
+            return Ram2 != null ? W(ramPoint1Local) : transform.position;
+        }
+
+        public Vector3 PartPoint(string id)
+        {
+            var b = FindBinding(id);
+            return b != null ? W(b.homeCenterLocal) : transform.position;
+        }
+
+        public Vector3 PartCurrentCenter(string id)
+        {
+            var b = FindBinding(id);
+            return b != null ? CenterOf(b.transform) : transform.position;
+        }
+
+        public PartBinding FindBinding(string id)
+        {
+            for (int i = 0; i < partBindings.Count; i++)
+                if (partBindings[i].id == id) return partBindings[i];
+            return null;
+        }
+
+        public string LabelFor(string id)
+        {
+            var b = FindBinding(id);
+            return b != null ? b.label : "bagian";
+        }
+
+        public bool IsPartDetached(string id)
+        {
+            if (Model == null) return false;
+            var b = FindBinding(id);
+            if (id == CoverId) return Model.CoverOpen;
+            if (id == BatteryId)
+            {
+                bool quest = Model.NeedsBatteryReplacement && Model.BatteryRemoved && !Model.BatteryInstalled;
+                return quest || (b != null && b.detached);
+            }
+            if (id == Ram0Id || id == Ram1Id)
+            {
+                int index = id == Ram1Id ? 1 : 0;
+                bool quest = Model.NeedsRamService && Model.RamRemovalRequired &&
+                             Model.IsRamRemoved(index) && !Model.IsRamInstalled(index);
+                return quest || (b != null && b.detached);
+            }
+            return b != null && b.detached;
+        }
+
+        /// <summary>Marks a part as loose at a world position and re-applies visuals.</summary>
+        public void SetPartLoose(string id, Vector3 worldPos, Quaternion worldRot)
+        {
+            var b = FindBinding(id);
+            if (b == null) return;
+            b.detached = true;
+            b.hasLoose = true;
+            b.loosePos = worldPos;
+            b.looseRot = worldRot;
+            ApplyAll();
+        }
+
+        /// <summary>Clears loose state so the part returns to its home socket.</summary>
+        public void ClearPartLoose(string id)
+        {
+            var b = FindBinding(id);
+            if (b == null) return;
+            b.detached = false;
+            b.hasLoose = false;
+            ApplyAll();
         }
 
         public Vector3 DustPoint
@@ -299,19 +509,50 @@ namespace Restory
                 Cover.position = Model.CoverOpen
                     ? W(coverHomeLocal) + modelRoot.TransformDirection(aside)
                     : W(coverSeatLocal);
+                var cb = FindBinding(CoverId);
+                if (!Model.CoverOpen && cb != null) Cover.localRotation = cb.homeLocalRot;
             }
 
             if (Battery != null)
             {
-                bool parked = Model.BatteryRemoved && !Model.BatteryInstalled;
+                var b = FindBinding(BatteryId);
+                bool questDetached = Model.NeedsBatteryReplacement && Model.BatteryRemoved && !Model.BatteryInstalled;
+                bool detached = questDetached || (b != null && b.detached);
                 Battery.gameObject.SetActive(true);
-                Battery.position = parked ? W(batteryParkLocal) : W(batteryHomeLocal);
+                if (detached)
+                {
+                    if (b != null && b.hasLoose)
+                    {
+                        Battery.position = b.loosePos;
+                        Battery.rotation = b.looseRot;
+                    }
+                    else Battery.position = W(batteryParkLocal);
+                }
+                else
+                {
+                    Battery.position = W(batteryHomeLocal);
+                    if (b != null) Battery.localRotation = b.homeLocalRot;
+                }
             }
 
-            if (Model.NeedsRamService && Model.RamRemovalRequired)
+            ApplyRamSlot(Ram1, 0, ramRootHome0Local, ramPark0Local);
+            ApplyRamSlot(Ram2, 1, ramRootHome1Local, ramPark1Local);
+
+            for (int i = 0; i < partBindings.Count; i++)
             {
-                ApplyRamSlot(Ram1, 0, ramRootHome0Local, ramPark0Local);
-                ApplyRamSlot(Ram2, 1, ramRootHome1Local, ramPark1Local);
+                var b = partBindings[i];
+                if (b.transform == null) continue;
+                if (b.id == CoverId || b.id == BatteryId || b.id == Ram0Id || b.id == Ram1Id) continue;
+                if (b.detached && b.hasLoose)
+                {
+                    b.transform.position = b.loosePos;
+                    b.transform.rotation = b.looseRot;
+                }
+                else
+                {
+                    b.transform.position = W(b.homeLocalPos);
+                    b.transform.localRotation = b.homeLocalRot;
+                }
             }
 
             ApplyDust(Model.Dirt);
@@ -320,10 +561,24 @@ namespace Restory
         private void ApplyRamSlot(Transform ram, int index, Vector3 homeLocal, Vector3 parkLocal)
         {
             if (ram == null) return;
-            bool removed = Model.IsRamRemoved(index);
-            bool installed = Model.IsRamInstalled(index);
-            if (removed && !installed) ram.position = W(parkLocal);
-            else ram.position = W(homeLocal);
+            var b = FindBinding(index == 0 ? Ram0Id : Ram1Id);
+            bool questDetached = Model.NeedsRamService && Model.RamRemovalRequired &&
+                                 Model.IsRamRemoved(index) && !Model.IsRamInstalled(index);
+            bool detached = questDetached || (b != null && b.detached);
+            if (detached)
+            {
+                if (b != null && b.hasLoose)
+                {
+                    ram.position = b.loosePos;
+                    ram.rotation = b.looseRot;
+                }
+                else ram.position = W(parkLocal);
+            }
+            else
+            {
+                ram.position = W(homeLocal);
+                if (b != null) ram.localRotation = b.homeLocalRot;
+            }
         }
 
         public void ApplyDust(float dirt)
@@ -423,7 +678,7 @@ namespace Restory
             ApplyAll();
         }
 
-        /// <summary>Manual install: fly one dragged screw from its current position into its hole.</summary>
+        /// <summary>Manual install: fly one tightened screw from the tray into its hole.</summary>
         public void PlayScrewInstallOne(int index)
         {
             if (index < 0 || index >= Screws.Length || Screws[index] == null) return;

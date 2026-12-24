@@ -30,4 +30,14 @@ public class ScrewManualTests
         Assert.IsFalse(ScrewPlacements.CanRemove(m, 0));
         Assert.IsTrue(ScrewPlacements.CanRemove(m, 2), "only the next screw may be removed");
     }
+
+    [Test]
+    public void screws_require_a_screwdriver_tool()
+    {
+        Assert.IsTrue(ScrewPlacements.HasDriver("screwdriver"));
+        Assert.IsTrue(ScrewPlacements.HasDriver("electric"));
+        Assert.IsFalse(ScrewPlacements.HasDriver("hand"));
+        Assert.IsFalse(ScrewPlacements.HasDriver("duster"));
+        Assert.IsFalse(ScrewPlacements.HasDriver("brush"));
+    }
 }

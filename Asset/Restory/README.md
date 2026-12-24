@@ -63,9 +63,9 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 | Hint at the repair bench | **Space** |
 | Select a tool | Click a tool in the bottom tray (**Tangan**, **Obeng**, **Obeng Listrik**, **Duster**, **Sikat**) |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
-| Remove a screw | Use the **Lepas baut** marker to remove one screw into the tray (the marker advances to the next screw), or select **Obeng** and hold a bright screw head (~0,35 dtk) |
-| Install a screw | Drag the screw from the tray/mat to its hole and release |
-| Remove / install battery, RAM or cover | Select **Tangan**, then drag the highlighted part away from / back onto its socket. Battery/RAM/cover are caught by a magnet when brought near their home socket |
+| Remove a screw | Select **Obeng** or **Obeng Listrik** (screws cannot be turned with **Tangan**), then hold the **Lepas baut** marker or hover a bright screw head and hold left mouse (~0,35 dtk) |
+| Install a screw | Select **Obeng** or **Obeng Listrik**, then hold the **Pasang baut** marker (one screw per hold), or hover the next screw in the tray and hold left mouse |
+| Remove / install any component | Select **Tangan**, then drag the highlighted component (battery, RAM, cover, speaker, motherboard, GPU, etc.) away from its socket. Drag it back near its home socket — within the reduced magnet range — and release to install it. This works even when the current service does not require removing that component |
 | Move / rotate loose parts and screws | Right-drag or left-drag to place freely (parts are handled with **Tangan** only) |
 | Rotate the device | Hold **R** + right-drag (full 360° XYZ; Shift adds roll). Device stays on the mat |
 | Collect payment | Click the cash register |
@@ -124,7 +124,7 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 46/46`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 50/50`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 
@@ -134,9 +134,10 @@ Restory\Build\Re-Fuse.exe -autotest -screen-width 1600 -screen-height 900 -scree
 ```
 
 Expected last line: `AUTOTEST_OK`. Checkpoints cover title, shop, Laura dialogue,
-laptop repair, payment, a queued second job, browser/license/air-duster purchase,
-day summary, parcel delivery, Pak Wira PC repair, endless job, save/load
-round-trip, and automatic next day.
+laptop repair (including optional speaker/motherboard removal and reinstall),
+payment, a queued second job, browser/license/air-duster purchase, day summary,
+parcel delivery, Pak Wira PC repair (including optional GPU removal/reinstall),
+the RAM service job, endless job, save/load round-trip, and automatic next day.
 
 ## Project layout
 

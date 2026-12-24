@@ -4,6 +4,12 @@ namespace Restory
 {
     public static class ScrewPlacements
     {
+        /// <summary>Removing and installing screws require an active driver tool.</summary>
+        public static bool HasDriver(string tool)
+        {
+            return tool == ToolRules.Screwdriver || tool == ToolRules.Electric;
+        }
+
         public static Vector3 TraySlot(int index, Vector3 trayPoint)
         {
             return trayPoint + new Vector3(
