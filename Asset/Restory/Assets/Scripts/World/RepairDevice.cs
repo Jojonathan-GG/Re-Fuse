@@ -34,6 +34,8 @@ namespace Restory
         private Transform modelRoot;
         private Vector3 coverHomeLocal, coverSeatLocal, batteryHomeLocal, batteryParkLocal;
         private Vector3 ramPoint0Local, ramPoint1Local;
+        private Vector3 ramRootHome0Local, ramRootHome1Local;
+        private Vector3 ramPark0Local, ramPark1Local;
         private Quaternion[] screwHomeRot = new Quaternion[0];
         private Vector3 trayPoint;
         private bool hasTray;
@@ -86,8 +88,22 @@ namespace Restory
                 foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            if (Ram1 != null) { ramPoint0 = CenterOf(Ram1); ramPoint0Local = modelRoot.InverseTransformPoint(ramPoint0); }
-            if (Ram2 != null) { ramPoint1 = CenterOf(Ram2); ramPoint1Local = modelRoot.InverseTransformPoint(ramPoint1); }
+            if (Ram1 != null)
+            {
+                ramPoint0 = CenterOf(Ram1);
+                ramPoint0Local = modelRoot.InverseTransformPoint(ramPoint0);
+                ramRootHome0Local = modelRoot.InverseTransformPoint(Ram1.position);
+                Vector3 park = Ram1.position + new Vector3(-0.18f, 0f, 0.14f);
+                ramPark0Local = modelRoot.InverseTransformPoint(park);
+            }
+            if (Ram2 != null)
+            {
+                ramPoint1 = CenterOf(Ram2);
+                ramPoint1Local = modelRoot.InverseTransformPoint(ramPoint1);
+                ramRootHome1Local = modelRoot.InverseTransformPoint(Ram2.position);
+                Vector3 park = Ram2.position + new Vector3(-0.27f, 0f, 0.10f);
+                ramPark1Local = modelRoot.InverseTransformPoint(park);
+            }
 
             screwHomePos = new Vector3[Screws.Length];
             screwHomeLocal = new Vector3[Screws.Length];
@@ -292,7 +308,22 @@ namespace Restory
                 Battery.position = parked ? W(batteryParkLocal) : W(batteryHomeLocal);
             }
 
+            if (Model.NeedsRamService && Model.RamRemovalRequired)
+            {
+                ApplyRamSlot(Ram1, 0, ramRootHome0Local, ramPark0Local);
+                ApplyRamSlot(Ram2, 1, ramRootHome1Local, ramPark1Local);
+            }
+
             ApplyDust(Model.Dirt);
+        }
+
+        private void ApplyRamSlot(Transform ram, int index, Vector3 homeLocal, Vector3 parkLocal)
+        {
+            if (ram == null) return;
+            bool removed = Model.IsRamRemoved(index);
+            bool installed = Model.IsRamInstalled(index);
+            if (removed && !installed) ram.position = W(parkLocal);
+            else ram.position = W(homeLocal);
         }
 
         public void ApplyDust(float dirt)

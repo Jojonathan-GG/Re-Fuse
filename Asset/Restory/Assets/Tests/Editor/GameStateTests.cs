@@ -37,6 +37,31 @@ public class GameStateTests
     }
 
     [Test]
+    public void AirDuster_IsStoreTool_DeliveredAfterPurchase()
+    {
+        var s = new GameState();
+        s.ResetNewGame();
+        Assert.IsTrue(s.OwnsTool("tool_brush"));
+        Assert.IsFalse(s.OwnsTool("tool_air_duster"), "air duster is an upgrade bought at the store");
+        Assert.IsFalse(ToolRules.CanSelect("duster", s));
+        Assert.IsTrue(ToolRules.CanSelect("hand", s));
+        Assert.IsTrue(ToolRules.CanSelect("brush", s));
+        Assert.IsFalse(ToolRules.CanSelect("electric", s));
+
+        var item = Content.FindItem("air_duster");
+        Assert.IsNotNull(item, "store must sell the air duster tool");
+        Assert.AreEqual("tool", item.category);
+        int before = s.Money;
+        Assert.IsTrue(s.Purchase(item));
+        Assert.AreEqual(before - item.price, s.Money);
+        Assert.IsFalse(s.OwnsTool("tool_air_duster"), "tools arrive in the next parcel");
+        Assert.AreEqual(1, s.Pending.Count);
+        s.DeliverPending();
+        Assert.IsTrue(s.OwnsTool("tool_air_duster"));
+        Assert.IsTrue(ToolRules.CanSelect("duster", s));
+    }
+
+    [Test]
     public void FinishJob_HoldsPaymentUntilCollected()
     {
         var s = new GameState();

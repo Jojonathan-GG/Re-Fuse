@@ -71,19 +71,19 @@ namespace Restory
 
             // Title / controls card (top-left).
             var titleCard = UIFactory.RoundedPanel(root, "TitleCard", new Color(0.10f, 0.08f, 0.06f, 0.82f), 12,
-                new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -150), new Vector2(344, -20));
+                new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -232), new Vector2(384, -20));
             UIFactory.SetPivotKeepRect(titleCard, new Vector2(0, 1));
-            titleText = UIFactory.Label(titleCard, "Meja Kerja", 26, new Color32(0xF2, 0xE6, 0xC8, 0xFF), TextAnchor.UpperLeft, true);
+            titleText = UIFactory.Label(titleCard, "Meja Kerja", 23, new Color32(0xF2, 0xE6, 0xC8, 0xFF), TextAnchor.UpperLeft, true);
             var trt = titleText.rectTransform;
-            trt.anchorMin = new Vector2(0, 0.66f);
+            trt.anchorMin = new Vector2(0, 0.64f);
             trt.anchorMax = new Vector2(1, 0.98f);
             trt.offsetMin = new Vector2(16, 0);
             trt.offsetMax = new Vector2(-16, 0);
 
-            taskLine = UIFactory.Label(titleCard, "", 16, new Color(0.78f, 0.72f, 0.6f), TextAnchor.UpperLeft);
+            taskLine = UIFactory.Label(titleCard, "", 15, new Color(0.78f, 0.72f, 0.6f), TextAnchor.UpperLeft);
             var lrt = taskLine.rectTransform;
             lrt.anchorMin = new Vector2(0, 0.30f);
-            lrt.anchorMax = new Vector2(1, 0.66f);
+            lrt.anchorMax = new Vector2(1, 0.64f);
             lrt.offsetMin = new Vector2(16, 0);
             lrt.offsetMax = new Vector2(-16, 0);
 
@@ -155,12 +155,17 @@ namespace Restory
             UIFactory.SetPivotKeepRect(cursorBar, new Vector2(0.5f, 1f));
             cursorBar.sizeDelta = new Vector2(150, 34);
             cursorFill = UIFactory.Panel(cursorBar, "Fill", new Color(1f, 0.86f, 0.35f, 0.95f),
-                new Vector2(0, 0), new Vector2(0, 0), Vector2.zero, Vector2.zero).GetComponent<Image>();
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).GetComponent<Image>();
             var fillRt = cursorFill.rectTransform;
-            fillRt.anchorMin = new Vector2(0, 0);
-            fillRt.anchorMax = new Vector2(0, 1);
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
             fillRt.offsetMin = new Vector2(3, 3);
-            fillRt.offsetMax = new Vector2(0, -3);
+            fillRt.offsetMax = new Vector2(-3, -3);
+            cursorFill.type = Image.Type.Filled;
+            cursorFill.fillMethod = Image.FillMethod.Horizontal;
+            cursorFill.fillOrigin = 0;
+            cursorFill.fillAmount = 0f;
+            cursorFill.raycastTarget = false;
             cursorLabel = UIFactory.Label(cursorBar, "", 13, Color.white, TextAnchor.MiddleCenter);
             UIFactory.SetFullScreen(cursorLabel.rectTransform);
             cursorBar.gameObject.SetActive(false);
@@ -176,8 +181,11 @@ namespace Restory
             RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 root, Input.mousePosition, null, out local);
             cursorBar.anchoredPosition = local + new Vector2(0f, -22f);
-            var rt = cursorFill.rectTransform;
-            rt.sizeDelta = new Vector2(144f * Mathf.Clamp01(value), rt.sizeDelta.y);
+            if (cursorFill != null)
+            {
+                cursorFill.fillAmount = Mathf.Clamp01(value);
+                cursorFill.rectTransform.SetAsFirstSibling();
+            }
             cursorLabel.text = label;
         }
 
@@ -272,9 +280,10 @@ namespace Restory
 
         private void SelectTool(string id)
         {
-            if (id == "electric" && (director == null || director.State == null || !director.State.OwnsTool("tool_electric_screwdriver")))
+            var state = director != null ? director.State : null;
+            if (!ToolRules.CanSelect(id, state))
             {
-                Toast("Obeng listrik belum dibeli. Beli di komputer.");
+                Toast(ToolRules.MissingMessage(id));
                 return;
             }
             tool = id;
@@ -284,12 +293,13 @@ namespace Restory
 
         private void UpdateTrayHighlight()
         {
+            var state = director != null ? director.State : null;
             foreach (var kv in toolButtons)
             {
                 var img = kv.Value.GetComponent<Image>();
                 if (img == null) continue;
                 bool active = kv.Key == tool;
-                bool owned = kv.Key != "electric" || (director != null && director.State != null && director.State.OwnsTool("tool_electric_screwdriver"));
+                bool owned = ToolRules.CanSelect(kv.Key, state);
                 img.color = active
                     ? new Color(0.62f, 0.42f, 0.20f)
                     : (owned ? new Color(0.28f, 0.22f, 0.16f) : new Color(0.18f, 0.16f, 0.14f));
@@ -388,7 +398,24 @@ namespace Restory
             {
                 s += (m.ScrewsRemoved >= m.ScrewTotal ? "[x] " : "[ ] ") + "Baut tutup  " + m.ScrewsRemoved + "/" + m.ScrewTotal + "\n";
                 s += (m.CoverOpen || m.CoverOpenedOnce ? "[x] " : "[ ] ") + "Buka tutup bawah\n";
-                s += (m.BatteryInstalled ? "[x] " : (m.BatteryRemoved ? "[ ] " : "[ ] ")) + "Ganti baterai\n";
+                if (m.NeedsBatteryReplacement)
+                    s += (m.BatteryInstalled ? "[x] " : "[ ] ") + "Ganti baterai\n";
+                if (m.NeedsRamService)
+                {
+                    if (m.RamRemovalRequired)
+                    {
+                        string ramState = m.RamReseated
+                            ? "selesai"
+                            : (m.RamRemoved > 0 ? "pasang " + m.RamSeated + "/" + m.RamNeeded : "lepas modul");
+                        s += (m.RamReseated ? "[x] " : "[ ] ") + "Ganti RAM  " + ramState + "\n";
+                    }
+                    else
+                    {
+                        s += (m.RamReseated ? "[x] " : "[ ] ") + "Pasang ulang RAM  " + m.RamSeated + "/" + m.RamNeeded + "\n";
+                    }
+                }
+                if (m.NeedsCleaning)
+                    s += (m.Dirt <= 0.05f ? "[x] " : "[ ] ") + "Bersihkan debu  " + Mathf.RoundToInt((1f - m.Dirt) * 100f) + "%\n";
                 s += (m.CoverClosed && m.CoverOpenedOnce ? "[x] " : "[ ] ") + "Pasang tutup\n";
                 s += (m.ScrewsInstalled >= 4 ? "[x] " : "[ ] ") + "Pasang baut  " + m.ScrewsInstalled + "/" + m.ScrewTotal + "\n";
             }
@@ -396,9 +423,13 @@ namespace Restory
             checklistText.text = s;
 
             if (titleText != null)
-                titleText.text = (bench.Device != null && bench.Device.IsPc) ? "Servis PC" : "Servis Laptop";
+            {
+                bool pc = bench.Device != null && bench.Device.IsPc;
+                titleText.text = (pc ? "Servis PC" : "Servis Laptop") + "\n" +
+                                 RepairModel.FaultLabel(pc ? "pc" : "laptop", m.Fault);
+            }
 
-            taskLine.text = "Obeng: tahan baut yang menyala · Drag: pasang bagian\nEsc = keluar · Spasi = petunjuk";
+            taskLine.text = "Tangan: seret bagian · Obeng: tahan baut\nEsc = keluar · Spasi = petunjuk";
         }
 
         private List<Spec> BuildSpecs()
@@ -445,50 +476,54 @@ namespace Restory
             }
 
             // Cover is open.
+            if (m.NeedsCleaning && m.Dirt > 0.05f)
+            {
+                if (tool == "duster")
+                {
+                    list.Add(new Spec
+                    {
+                        world = dev.DustPoint,
+                        label = "Semprot",
+                        need = 0.2f,
+                        continuous = true,
+                        size = 76f,
+                        tick = SprayTick,
+                        start = () => { if (AudioManager.I != null) AudioManager.I.Loop("duster", "SFX/tools/air_duster_spray_loop", 0.9f); },
+                        stop = () => { if (AudioManager.I != null) AudioManager.I.StopLoop("duster"); }
+                    });
+                }
+                else if (tool == "brush")
+                {
+                    list.Add(new Spec
+                    {
+                        world = dev.DustPoint,
+                        label = "Sikat",
+                        need = 0.2f,
+                        continuous = true,
+                        size = 76f,
+                        tick = BrushTick
+                    });
+                }
+                else
+                {
+                    bool ownsDuster = ToolRules.CanSelect("duster", director != null ? director.State : null);
+                    string pick = ownsDuster ? "duster" : "brush";
+                    list.Add(new Spec
+                    {
+                        world = dev.DustPoint,
+                        label = ownsDuster ? "Pilih\nDuster" : "Pilih\nSikat",
+                        need = 0.3f,
+                        done = () => SelectTool(pick)
+                    });
+                }
+            }
+
+            var state = director != null ? director.State : null;
             if (dev.IsPc)
             {
-                if (m.Dirt > 0.05f)
-                {
-                    if (tool == "duster")
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.DustPoint,
-                            label = "Semprot",
-                            need = 0.2f,
-                            continuous = true,
-                            size = 76f,
-                            tick = SprayTick,
-                            start = () => { if (AudioManager.I != null) AudioManager.I.Loop("duster", "SFX/tools/air_duster_spray_loop", 0.9f); },
-                            stop = () => { if (AudioManager.I != null) AudioManager.I.StopLoop("duster"); }
-                        });
-                    }
-                    else if (tool == "brush")
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.DustPoint,
-                            label = "Sikat",
-                            need = 0.2f,
-                            continuous = true,
-                            size = 76f,
-                            tick = BrushTick
-                        });
-                    }
-                    else
-                    {
-                        list.Add(new Spec
-                        {
-                            world = dev.DustPoint,
-                            label = "Pilih\nDuster",
-                            need = 0.3f,
-                            done = () => SelectTool("duster")
-                        });
-                    }
-                }
-
                 if (tool != "hand" && m.Dirt <= 0.05f &&
-                    (m.RamSeated < m.RamNeeded || (m.CanApplyPaste() && director.State.Count("paste") > 0)))
+                    ((m.NeedsRamService && m.RamSeated < m.RamNeeded) ||
+                     (m.CanApplyPaste() && state != null && state.Count("paste") > 0)))
                 {
                     list.Add(new Spec
                     {
@@ -501,7 +536,7 @@ namespace Restory
 
                 if (tool == "hand")
                 {
-                    if (m.CanApplyPaste() && m.Dirt <= 0.05f && director.State.Count("paste") > 0)
+                    if (m.CanApplyPaste() && m.Dirt <= 0.05f && state != null && state.Count("paste") > 0)
                     {
                         list.Add(new Spec
                         {
@@ -523,6 +558,16 @@ namespace Restory
                     }
                 }
             }
+            else if (tool != "hand" && (!m.NeedsCleaning || m.Dirt <= 0.05f))
+            {
+                list.Add(new Spec
+                {
+                    world = dev.CoverPoint,
+                    label = "Pilih\nTangan",
+                    need = 0.25f,
+                    done = () => SelectTool("hand")
+                });
+            }
 
             return list;
         }
@@ -543,26 +588,27 @@ namespace Restory
             };
         }
 
-        public void InstallBatteryFromDrag()
+        public bool InstallBatteryFromDrag()
         {
-            if (bench == null || bench.Model == null || bench.Device == null) return;
-            InstallBattery(bench.Model, bench.Device);
+            if (bench == null || bench.Model == null || bench.Device == null) return false;
+            return InstallBattery(bench.Model, bench.Device);
         }
 
-        private void InstallBattery(RepairModel m, RepairDevice dev)
+        private bool InstallBattery(RepairModel m, RepairDevice dev)
         {
-            var state = director.State;
-            var job = state.ActiveJob;
+            var state = director != null ? director.State : null;
+            var job = state != null ? state.ActiveJob : null;
             bool supplied = job != null && job.suppliedBattery;
-            if (!supplied && state.Count("battery") <= 0)
+            if (state != null && !supplied && state.Count("battery") <= 0)
             {
                 Toast("Baterai cadangan habis. Beli di komputer.");
-                return;
+                return false;
             }
-            if (!supplied) state.ConsumeItem("battery");
+            if (!supplied && state != null) state.ConsumeItem("battery");
             m.InstallBattery();
             dev.ApplyAll();
             if (AudioManager.I != null) AudioManager.I.Sfx("SFX/components/ram_insert", 0.9f);
+            return m.BatteryInstalled;
         }
 
         private Spec PowerSpec(RepairModel m, RepairDevice dev)
@@ -647,20 +693,35 @@ namespace Restory
             if (!m.CoverOpenedOnce)
             {
                 if (m.ScrewsRemoved < m.ScrewTotal) return "Pilih obeng, arahkan ke baut yang menyala, tahan klik sampai penuh.";
-                return "Seret tutup perangkat menjauh dari meja.";
+                return "Pilih Tangan, lalu seret tutup perangkat menjauh dari meja.";
             }
+            if (m.NeedsCleaning && m.Dirt > 0.05f)
+                return "Pilih Sikat atau Air Duster, lalu tahan di titik debu.";
             if (m.Device == "pc")
             {
-                if (m.Dirt > 0.05f) return "Pilih Duster atau Sikat, lalu tahan di titik debu.";
-                if (!m.RamReseated) return "Seret modul RAM ke soketnya satu per satu.";
-                if (!m.CoverClosed) return "Seret panel samping kembali ke soketnya.";
+                if (!m.RamReseated) return "Pilih Tangan, lalu seret modul RAM ke soketnya satu per satu.";
+                if (!m.CoverClosed) return "Seret panel samping kembali ke soketnya dengan Tangan.";
                 if (m.ScrewsInstalled < m.ScrewTotal) return "Seret baut dari nampan ke lubangnya satu per satu.";
             }
             else
             {
-                if (m.Fault == "battery_dead" && !m.BatteryRemoved) return "Seret baterai lama menjauh dari soketnya.";
-                if (m.Fault == "battery_dead" && !m.BatteryInstalled) return "Seret baterai cadangan ke soketnya.";
-                if (!m.CoverClosed) return "Seret tutup bawah kembali ke soketnya.";
+                if (m.NeedsBatteryReplacement)
+                {
+                    if (!m.BatteryRemoved) return "Pilih Tangan, lalu seret baterai lama menjauh dari soketnya.";
+                    if (!m.BatteryInstalled) return "Seret baterai cadangan ke soketnya; dekat soket magnet akan menariknya.";
+                }
+                if (m.NeedsRamService)
+                {
+                    if (m.RamRemovalRequired && !m.RamReseated)
+                    {
+                        if (m.RamRemoved < m.RamNeeded)
+                            return m.RamRemoved == 0
+                                ? "Pilih Tangan, lalu seret modul RAM keluar dari soketnya."
+                                : "Seret modul RAM yang satunya keluar dari soketnya.";
+                        return "Seret RAM pengganti ke soketnya; dekat soket magnet akan menariknya.";
+                    }
+                }
+                if (!m.CoverClosed) return "Seret tutup bawah kembali ke soketnya dengan Tangan.";
                 if (m.ScrewsInstalled < 4) return "Seret baut dari nampan ke lubangnya satu per satu.";
             }
             return "Tekan Uji Nyala.";

@@ -128,6 +128,8 @@ namespace Restory
 
             director.State.Purchase(Content.FindItem("license_pc"));
             director.State.Purchase(Content.FindItem("paste"));
+            Check(director.State.Purchase(Content.FindItem("air_duster")), "AIR_DUSTER_PURCHASE");
+            Check(!director.State.OwnsTool("tool_air_duster"), "AIR_DUSTER_WAITS_FOR_PARCEL");
             Check(director.State.HasLicense("pc"), "PC_LICENSE");
             director.CloseBrowser();
             yield return WaitPhase(Phase.Shop, 8f);
@@ -146,6 +148,10 @@ namespace Restory
             Check(director.Room.Parcel != null && director.Room.Parcel.IsVisible, "PARCEL_VISIBLE");
             director.CollectParcel();
             Check(director.State.Count("paste") >= 2, "DELIVERY_PASTE");
+            Check(director.State.OwnsTool("tool_air_duster"), "DELIVERY_AIR_DUSTER");
+            Check(ToolRules.CanSelect("duster", director.State), "AIR_DUSTER_SELECTABLE");
+            Check(ToolRules.CanSelect("hand", director.State) && !ToolRules.CanSelect("electric", director.State),
+                "TOOL_RULES");
 
             director.OpenShutter();
             yield return WaitUntil(() => director.Phase == Phase.Dialog && director.Dialogue.Visible, 12f);
@@ -194,6 +200,53 @@ namespace Restory
             director.CollectRegister();
             Check(director.State.PakWiraDone, "PAKWIRA_DONE");
             Check(director.State.EndlessUnlocked, "ENDLESS_UNLOCKED");
+
+            // --- Service variety: laptop RAM replacement job ---
+            Check(director.State.EnqueueJob(new RepairJob
+            {
+                device = "laptop",
+                fault = "ram_dead",
+                customerId = "autotest_ram",
+                reward = 150000,
+                tip = 0
+            }), "RAM_JOB_ENQUEUE");
+            director.StartQueuedJobForTest();
+            yield return WaitUntil(() => director.Phase == Phase.Bench && director.Bench.Model != null, 15f);
+            Check(director.Phase == Phase.Bench && director.Bench.Model != null &&
+                  director.Bench.Model.NeedsRamService && director.Bench.Model.RamRemovalRequired,
+                "RAM_JOB_BENCH");
+            if (director.Bench.Model != null && director.Bench.Device != null)
+            {
+                var rm = director.Bench.Model;
+                var rd = director.Bench.Device;
+                for (int i = 0; i < rm.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugRemove(i),
+                        "RAM_SCREW_REMOVE_" + i);
+                rd.ApplyAll();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "RAM_COVER_REMOVE");
+                rd.ApplyAll();
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram0"), "RAM_REMOVE_0");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram1"), "RAM_REMOVE_1");
+                rd.ApplyAll();
+                yield return new WaitForSecondsRealtime(0.5f);
+                yield return Shot("16_ram_removed");
+                Check(rm.RamRemoved == 2, "RAM_BOTH_REMOVED");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram0"), "RAM_INSTALL_0");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram1"), "RAM_INSTALL_1");
+                Check(rm.RamReseated, "RAM_BOTH_INSTALLED");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("cover"), "RAM_COVER_INSTALL");
+                for (int i = 0; i < rm.ScrewTotal; i++)
+                    Check(director.Bench.Screws != null && director.Bench.Screws.DebugInstall(i),
+                        "RAM_SCREW_INSTALL_" + i);
+                rd.ApplyAll();
+                string ramWhy;
+                bool ramOk = rm.PowerTest(out ramWhy);
+                Check(ramOk, "RAM_POWER " + ramWhy);
+                if (ramOk) director.BenchPowerSuccess();
+            }
+            yield return WaitPhase(Phase.Shop, 15f);
+            director.CollectRegister();
+            Check(director.State.JobsCompleted >= 3, "RAM_JOB_DONE " + director.State.JobsCompleted);
 
             director.ForceEndlessCustomer();
             yield return WaitUntil(() => director.Dialogue.Visible, 6f);
@@ -252,6 +305,7 @@ namespace Restory
         private void SolveRandomForTest(RepairModel m, RepairDevice dev)
         {
             if (m == null || dev == null) return;
+            Log("SOLVE_JOB " + m.Device + " " + m.Fault);
 
             for (int i = 0; i < m.ScrewTotal; i++)
                 if (director.Bench.Screws != null) director.Bench.Screws.DebugRemove(i);
@@ -277,15 +331,48 @@ namespace Restory
             }
             else
             {
-                if (director.Bench.Parts != null)
+                if (m.NeedsCleaning)
                 {
-                    director.Bench.Parts.DebugRemove("battery");
-                    director.Bench.Parts.DebugInstall("battery");
+                    m.Spray(8f);
+                    m.Brush(8f);
                 }
-                else
+                if (m.NeedsBatteryReplacement)
                 {
-                    m.RemoveBattery();
-                    m.InstallBattery();
+                    if (director.Bench.Parts != null)
+                    {
+                        director.Bench.Parts.DebugRemove("battery");
+                        director.Bench.Parts.DebugInstall("battery");
+                    }
+                    else
+                    {
+                        m.RemoveBattery();
+                        m.InstallBattery();
+                    }
+                }
+                if (m.NeedsRamService)
+                {
+                    if (m.RamRemovalRequired)
+                    {
+                        if (director.Bench.Parts != null)
+                        {
+                            director.Bench.Parts.DebugRemove("ram0");
+                            director.Bench.Parts.DebugRemove("ram1");
+                            director.Bench.Parts.DebugInstall("ram0");
+                            director.Bench.Parts.DebugInstall("ram1");
+                        }
+                        else
+                        {
+                            m.RemoveRam(0);
+                            m.RemoveRam(1);
+                            m.InstallRam(0);
+                            m.InstallRam(1);
+                        }
+                    }
+                    else
+                    {
+                        m.ReseatRam();
+                        m.ReseatRam();
+                    }
                 }
             }
 

@@ -52,8 +52,8 @@ namespace Restory
         {
             get
             {
-                if (device == "pc") return "Servis PC";
-                return "Servis Laptop";
+                if (device == "pc") return "Servis PC — " + RepairModel.FaultLabel(device, fault);
+                return "Servis Laptop — " + RepairModel.FaultLabel(device, fault);
             }
         }
     }
@@ -184,8 +184,7 @@ namespace Restory
             {
                 if (entry == null) continue;
                 if (entry.itemId == "duster_refill") DusterCharge = 100;
-                else if (entry.itemId == "electric_screwdriver") AddItem("tool_electric_screwdriver", entry.amount);
-                else AddItem(entry.itemId, entry.amount);
+                else AddItem(ToolRules.ShopItemToInventory(entry.itemId), entry.amount);
             }
             Pending.Clear();
             Raise();

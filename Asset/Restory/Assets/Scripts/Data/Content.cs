@@ -49,7 +49,8 @@ namespace Restory
             new ShopItem { id = "battery", name = "Baterai Laptop", desc = "Baterai cadangan universal 6-cell.", category = "part", price = 90000 },
             new ShopItem { id = "ram", name = "RAM 512 MB", desc = "Modul memori SO-DIMM bekas teruji.", category = "part", price = 120000 },
             new ShopItem { id = "paste", name = "Pasta Termal", desc = "Pasta pendingin untuk pekerjaan PC.", category = "part", price = 35000 },
-            new ShopItem { id = "duster_refill", name = "Isi Ulang Duster", desc = "Mengisi penuh tabung air duster.", category = "part", price = 25000 },
+            new ShopItem { id = "duster_refill", name = "Isi Ulang Air Duster", desc = "Mengisi penuh tabung air duster.", category = "part", price = 25000 },
+            new ShopItem { id = "air_duster", name = "Air Duster", desc = "Semprotan angin pembersih debu. Upgrade dari sikat.", category = "tool", price = 200000 },
             new ShopItem { id = "electric_screwdriver", name = "Obeng Listrik", desc = "Memutar baut jauh lebih cepat.", category = "tool", price = 250000 },
             new ShopItem { id = "laptop_broken", name = "Laptop Rusak", desc = "Unit bekas untuk dipugar dan dijual.", category = "marketplace", price = 150000, locked = true, lockNote = "Segera hadir" },
             new ShopItem { id = "pc_broken", name = "PC Rusak", desc = "Tower bekas untuk dipugar dan dijual.", category = "marketplace", price = 200000, locked = true, lockNote = "Segera hadir" }

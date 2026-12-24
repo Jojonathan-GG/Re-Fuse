@@ -55,6 +55,78 @@ public class RepairModelTests
     }
 
     [Test]
+    public void Laptop_DayOneBatteryJobOnlyNeedsBattery()
+    {
+        var m = RepairModel.Laptop("battery_dead");
+        Assert.IsTrue(m.NeedsBatteryReplacement);
+        Assert.IsFalse(m.NeedsRamService);
+        Assert.IsFalse(m.NeedsCleaning);
+        RemoveAllScrews(m);
+        m.OpenCover();
+        Assert.IsFalse(m.CanRemoveRam(0), "battery-only job must not require RAM work");
+        Assert.IsTrue(m.CanRemoveBattery());
+    }
+
+    [Test]
+    public void Laptop_RamJob_ReplacesBothModules()
+    {
+        var m = RepairModel.Laptop("ram_dead");
+        Assert.IsTrue(m.NeedsRamService);
+        Assert.IsTrue(m.RamRemovalRequired);
+        Assert.AreEqual(2, m.RamNeeded);
+        Assert.IsFalse(m.NeedsBatteryReplacement);
+        Assert.IsFalse(m.NeedsCleaning);
+
+        RemoveAllScrews(m);
+        m.OpenCover();
+        Assert.IsFalse(m.CanRemoveBattery(), "RAM service does not need the battery removed");
+        Assert.IsFalse(m.CanInstallRam(0), "old RAM must be removed before installing the replacement");
+        Assert.IsTrue(m.CanRemoveRam(0));
+        Assert.IsTrue(m.CanRemoveRam(1));
+        Assert.IsTrue(m.RemoveRam(0));
+        Assert.IsTrue(m.RemoveRam(1));
+        Assert.AreEqual(2, m.RamRemoved);
+        Assert.IsFalse(m.CanInstallRam(2), "only two RAM slots exist");
+        Assert.IsTrue(m.CanInstallRam(0));
+        Assert.IsTrue(m.InstallRam(0));
+        Assert.IsTrue(m.InstallRam(1));
+        Assert.IsTrue(m.RamReseated);
+
+        m.CloseCover();
+        for (int i = 0; i < m.ScrewTotal; i++) m.InstallScrew();
+        string why;
+        Assert.IsTrue(m.PowerTest(out why), why);
+    }
+
+    [Test]
+    public void Laptop_CleaningJob_NeedsDustCleanedBeforePowerTest()
+    {
+        var m = RepairModel.Laptop("dust_clog");
+        Assert.IsTrue(m.NeedsCleaning);
+        Assert.IsFalse(m.NeedsRamService);
+        Assert.IsFalse(m.NeedsBatteryReplacement);
+        Assert.Greater(m.Dirt, 0.05f);
+
+        RemoveAllScrews(m);
+        m.OpenCover();
+        m.CloseCover();
+        for (int i = 0; i < m.ScrewTotal; i++) m.InstallScrew();
+
+        string why;
+        Assert.IsFalse(m.PowerTest(out why));
+        StringAssert.Contains("Debu", why);
+
+        RemoveAllScrews(m);
+        m.OpenCover();
+        m.Spray(4f);
+        Assert.IsFalse(m.CanClean());
+        m.Brush(4f);
+        m.CloseCover();
+        for (int i = 0; i < m.ScrewTotal; i++) m.InstallScrew();
+        Assert.IsTrue(m.PowerTest(out why), why);
+    }
+
+    [Test]
     public void PC_NeedsDustAndRamBeforeTest()
     {
         var m = RepairModel.PC();

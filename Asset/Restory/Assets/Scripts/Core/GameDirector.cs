@@ -493,7 +493,7 @@ namespace Restory
         /// <summary>Test/debug hook: add one random walk-in device to the queue.</summary>
         public void QueueRandomForTest()
         {
-            var def = RandomCustomer.Next(rng, State.HasLicense("pc"));
+            var def = RandomCustomer.Next(rng, State.HasLicense("pc"), State.Day);
             State.EnqueueJob(RandomCustomer.MakeJob(def, State));
         }
 
@@ -512,7 +512,7 @@ namespace Restory
         {
             if (Phase != Phase.Shop || State.ActiveJob != null || !State.ShutterOpen) return;
             endlessTimer = -1f;
-            var def = RandomCustomer.Next(rng, State.HasLicense("pc"));
+            var def = RandomCustomer.Next(rng, State.HasLicense("pc"), State.Day);
             beginDialogue(def.name);
             Dialogue.Show(
                 def.name,
@@ -961,7 +961,7 @@ namespace Restory
             if (State.Day == 1 && !State.TutorialDone) return;
             if (State.Day == 2 && State.HasLicense("pc") && !State.PakWiraDone) return;
 
-            var def = RandomCustomer.Next(rng, State.HasLicense("pc"));
+            var def = RandomCustomer.Next(rng, State.HasLicense("pc"), State.Day);
             var job = RandomCustomer.MakeJob(def, State);
             if (!State.EnqueueJob(job)) return;
 
@@ -1005,7 +1005,8 @@ namespace Restory
         {
             var j = State.ActiveJob;
             if (j == null) return NextTask();
-            return (j.device == "pc" ? "Servis PC" : "Servis Laptop") + " — klik meja kerja";
+            return (j.device == "pc" ? "Servis PC" : "Servis Laptop") + " (" +
+                   RepairModel.FaultLabel(j.device, j.fault) + ") — klik meja kerja";
         }
 
         private string NextTask()

@@ -61,12 +61,12 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 | Pause menu | **Esc** in the shop |
 | Leave the repair bench | **Esc** (or the X on the checklist card) |
 | Hint at the repair bench | **Space** |
-| Select a tool | Click a tool in the bottom tray |
+| Select a tool | Click a tool in the bottom tray (**Tangan**, **Obeng**, **Obeng Listrik**, **Duster**, **Sikat**) |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
 | Remove a screw | Use the **Lepas baut** marker to remove one screw into the tray (the marker advances to the next screw), or select **Obeng** and hold a bright screw head (~0,35 dtk) |
 | Install a screw | Drag the screw from the tray/mat to its hole and release |
-| Remove / install battery, RAM or cover | Drag the highlighted part away from / back onto its socket |
-| Move / rotate loose parts and screws | Right-drag or left-drag to place freely |
+| Remove / install battery, RAM or cover | Select **Tangan**, then drag the highlighted part away from / back onto its socket. Battery/RAM/cover are caught by a magnet when brought near their home socket |
+| Move / rotate loose parts and screws | Right-drag or left-drag to place freely (parts are handled with **Tangan** only) |
 | Rotate the device | Hold **R** + right-drag (full 360° XYZ; Shift adds roll). Device stays on the mat |
 | Collect payment | Click the cash register |
 | Close the shop for the day | **Tutup Toko** (top-right), or wait until 20:00 |
@@ -79,6 +79,11 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
   immediately; physical parts arrive in a parcel the next morning.
 - **Day 2:** collect the parcel, open the shop, serve Pak Wira's dusty PC
   (clean the dust, reseat both RAM sticks, reassemble), and collect payment.
+- After Day 1, laptop walk-ins vary their service type: **Ganti Baterai** (battery
+  replacement), **Ganti RAM** (pull out both old RAM modules with **Tangan**, then
+  install the replacements — the magnet snaps them home near the sockets), or
+  **Bersihkan Debu** (clean dust with **Sikat** or the store-bought **Air Duster**).
+  Day 1 laptops remain the battery-only tutorial service.
 - After Day 2, random customers keep arriving every 12–22 seconds while the shop
   is open. Walk-ins can also leave a device in the queue (up to 3) while you work
   at the bench; the queue badge appears at the top right. The clock keeps running
@@ -96,14 +101,17 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 | RAM 512 MB | Rp 120.000 |
 | Thermal paste | Rp 35.000 |
 | Duster refill | Rp 25.000 |
+| Air Duster (tool, upgrade from Sikat) | Rp 200.000 |
 | Electric screwdriver | Rp 250.000 |
 | Laura job | Rp 350.000 + Rp 50.000 tip |
 | Pak Wira job | Rp 600.000 + Rp 80.000 tip |
 | Hint | −Rp 20.000 |
 
-Consumables: the air duster has 100 units of charge; a battery is consumed when
-installing a spare into a `battery_dead` laptop; thermal paste is optional and
-adds a Rp 20.000 tip when used on a PC.
+Consumables: the air duster has 100 units of charge; it must be bought at the
+computer store (Alat & Lisensi tab) and arrives in the next morning's parcel —
+until then **Duster** is locked and you can clean with **Sikat**. A battery is
+consumed when installing a spare into a `battery_dead` laptop; thermal paste is
+optional and adds a Rp 20.000 tip when used on a PC.
 
 ## Automated verification
 
@@ -116,7 +124,7 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 37/37`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 46/46`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 
@@ -126,8 +134,9 @@ Restory\Build\Re-Fuse.exe -autotest -screen-width 1600 -screen-height 900 -scree
 ```
 
 Expected last line: `AUTOTEST_OK`. Checkpoints cover title, shop, Laura dialogue,
-laptop repair, payment, a queued second job, browser/license, day summary, parcel,
-Pak Wira PC repair, endless job, save/load round-trip, and automatic next day.
+laptop repair, payment, a queued second job, browser/license/air-duster purchase,
+day summary, parcel delivery, Pak Wira PC repair, endless job, save/load
+round-trip, and automatic next day.
 
 ## Project layout
 

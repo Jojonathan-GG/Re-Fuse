@@ -5,8 +5,9 @@ using UnityEngine.EventSystems;
 namespace Restory
 {
     /// <summary>
-    /// Grab a loose component with the left mouse button and drop it onto its
-    /// socket to install it, or away from the socket to remove it.
+    /// Grab a loose component with the bare hand (Tangan) and drop it onto its
+    /// socket to install it, or away from the socket to remove it. Battery and
+    /// RAM parts are caught by a magnet when brought close to their home socket.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public class PartDragController : MonoBehaviour
@@ -22,6 +23,7 @@ namespace Restory
         private MaterialPropertyBlock mpb;
         private int hovered = -1;
         private int dragging = -1;
+        private bool dragMagnet;
         private Vector3 dragPoint;
         private const float HitRadius = 0.045f;
         private const float SocketRadius = 0.18f;
@@ -69,6 +71,12 @@ namespace Restory
                 return;
             }
 
+            if (!PartDragResolver.CanGrab(Bench.BenchHud.Tool))
+            {
+                ClearHover();
+                return;
+            }
+
             int hit = RaycastPart();
             if (hit < 0)
             {
@@ -89,7 +97,12 @@ namespace Restory
                 BenchInputGuard.TryClaim("part"))
             {
                 dragging = hit;
-                dragPoint = PartTransform(hit).position;
+                Vector3 grabCenter = VisualCenter(PartTransform(hit));
+                Vector3 grabSocket = SocketFor(hit);
+                // Magnet only assists when bringing a displaced part back home;
+                // it must not fight the player when pulling a seated part out.
+                dragMagnet = !PartDragResolver.IsNear(grabCenter, grabSocket, 0.07f);
+                dragPoint = grabCenter;
             }
         }
 
@@ -98,25 +111,39 @@ namespace Restory
             var t = PartTransform(dragging);
             if (t == null) { dragging = -1; BenchInputGuard.Release("part"); return; }
 
+            Vector3 socket = SocketFor(dragging);
+            bool magnet = false;
             Plane plane = new Plane(Vector3.up, new Vector3(0f, 0.79f, 0f));
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
             float enter;
             if (plane.Raycast(ray, out enter))
             {
-                dragPoint = ray.GetPoint(enter);
-                dragPoint.y = DragHeight(t, dragPoint);
-                t.position = Vector3.Lerp(t.position, dragPoint, Time.deltaTime * 18f);
+                Vector3 point = ray.GetPoint(enter);
+                magnet = dragMagnet && PartDragResolver.WithinMagnet(point, socket);
+                Vector3 aim = magnet ? new Vector3(socket.x, point.y, socket.z) : point;
+                Vector3 currentCenter = VisualCenter(t);
+                float centerY = DragCenterHeight(t, aim);
+                Vector3 desiredCenter = new Vector3(aim.x, centerY, aim.z);
+                Vector3 rootTarget = PartDragResolver.RootForCenter(desiredCenter, t.position, currentCenter);
+                float speed = magnet ? 30f : 18f;
+                float blend = 1f - Mathf.Exp(-speed * Time.deltaTime);
+                t.position = Vector3.Lerp(t.position, rootTarget, blend);
+                dragPoint = rootTarget;
             }
 
-            Vector3 socket = SocketFor(dragging);
-            bool near = PartDragResolver.IsNear(t.position, socket, SocketRadius);
+            Vector3 center = VisualCenter(t);
+            bool near = magnet ||
+                        PartDragResolver.IsNear(center, socket, SocketRadius) ||
+                        PartDragResolver.WithinMagnet(center, socket);
             Highlight(dragging, true, near ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.82f, 0.25f));
-            Bench.BenchHud.ShowCursorProgress(near ? 1f : 0f, near ? "Lepaskan di soket" : "Seret ke soket / ke mat");
+            Bench.BenchHud.ShowCursorProgress(near ? 1f : 0f,
+                near ? (magnet ? "Magnet — lepaskan" : "Lepaskan di soket") : "Seret ke soket / ke mat");
 
             if (!Input.GetMouseButtonUp(0) && !Input.GetMouseButtonUp(1)) return;
 
             ApplyDrop(dragging, near);
             dragging = -1;
+            dragMagnet = false;
             BenchInputGuard.Release("part");
             Bench.BenchHud.HideCursorProgress();
             ClearHover();
@@ -127,7 +154,7 @@ namespace Restory
         /// it. Only renderers that overlap the part's footprint count, so a
         /// raised cover does not lift every drop across the whole device.
         /// </summary>
-        private float DragHeight(Transform dragged, Vector3 target)
+        private float DragCenterHeight(Transform dragged, Vector3 target)
         {
             Bounds foot;
             var own = dragged != null ? dragged.GetComponentsInChildren<Renderer>(true) : null;
@@ -156,7 +183,7 @@ namespace Restory
             }
 
             float half = Mathf.Max(0.004f, foot.extents.y);
-            return Mathf.Max(surface + half + 0.004f, MatTopY + 0.012f);
+            return Mathf.Max(surface + half + 0.006f, MatTopY + half + 0.012f);
         }
 
         private void RestoreOverrides()
@@ -164,7 +191,7 @@ namespace Restory
             var job = Bench == null ? null : Bench.Job;
             if (job == null) return;
             for (int i = 0; i < ids.Count; i++)
-                JobPlacement.ApplyPart(job, ids[i], PartTransform(i));
+                if (CanInteract(ids[i])) JobPlacement.ApplyPart(job, ids[i], PartTransform(i));
         }
 
         private System.Collections.IEnumerator Settle(Transform t)
@@ -198,12 +225,37 @@ namespace Restory
             switch (id)
             {
                 case "battery":
-                    if (near && m.CanInstallBattery()) { Bench.BenchHud.InstallBatteryFromDrag(); installed = true; }
+                    if (near && m.CanInstallBattery())
+                    {
+                        if (Bench.BenchHud != null) Bench.BenchHud.InstallBatteryFromDrag();
+                        else { m.InstallBattery(); Device.ApplyAll(); }
+                        installed = m.BatteryInstalled;
+                    }
                     else if (!near && m.CanRemoveBattery()) m.RemoveBattery();
                     break;
                 case "ram0":
                 case "ram1":
-                    if (near && m.CanReseatRam()) { m.ReseatRam(); installed = true; }
+                    int ramIndex = id == "ram1" ? 1 : 0;
+                    if (near)
+                    {
+                        if (m.RamRemovalRequired)
+                        {
+                            if (m.CanInstallRam(ramIndex))
+                            {
+                                m.InstallRam(ramIndex);
+                                installed = true;
+                            }
+                        }
+                        else if (m.CanReseatRam())
+                        {
+                            m.ReseatRam();
+                            installed = true;
+                        }
+                    }
+                    else if (m.CanRemoveRam(ramIndex))
+                    {
+                        m.RemoveRam(ramIndex);
+                    }
                     break;
                 case "cover":
                     if (near && m.CoverOpen) { m.CloseCover(); installed = true; }
@@ -239,6 +291,10 @@ namespace Restory
                     if (!m.CanRemoveBattery()) return false;
                     m.RemoveBattery();
                     break;
+                case "ram0":
+                case "ram1":
+                    if (!m.RemoveRam(partId == "ram1" ? 1 : 0)) return false;
+                    break;
                 case "cover":
                     if (m.CoverOpen || m.ScrewsRemoved < m.ScrewTotal) return false;
                     m.OpenCover();
@@ -258,13 +314,28 @@ namespace Restory
             {
                 case "battery":
                     if (!m.CanInstallBattery()) return false;
-                    if (Bench.BenchHud != null) Bench.BenchHud.InstallBatteryFromDrag();
-                    else { m.InstallBattery(); Device.ApplyAll(); }
+                    if (Bench.BenchHud != null)
+                    {
+                        if (!Bench.BenchHud.InstallBatteryFromDrag()) return false;
+                    }
+                    else
+                    {
+                        m.InstallBattery();
+                        Device.ApplyAll();
+                    }
                     break;
                 case "ram0":
                 case "ram1":
-                    if (!m.CanReseatRam()) return false;
-                    m.ReseatRam();
+                    int ramIndex = partId == "ram1" ? 1 : 0;
+                    if (m.RamRemovalRequired)
+                    {
+                        if (!m.InstallRam(ramIndex)) return false;
+                    }
+                    else
+                    {
+                        if (!m.CanReseatRam()) return false;
+                        m.ReseatRam();
+                    }
                     Device.ApplyAll();
                     break;
                 case "cover":
@@ -296,10 +367,15 @@ namespace Restory
             var col = go.AddComponent<SphereCollider>();
             col.isTrigger = true;
             col.radius = HitRadius;
+            var rs = part.GetComponentsInChildren<Renderer>(true);
+            if (id == "battery" || id.StartsWith("ram"))
+            {
+                var b = BoundsOf(rs);
+                col.radius = Mathf.Max(HitRadius, Mathf.Min(0.10f, Mathf.Max(b.extents.x, b.extents.z) * 0.75f));
+            }
             go.AddComponent<PartHandle>().partId = id;
             hits.Add(go.transform);
             ids.Add(id);
-            var rs = part.GetComponentsInChildren<Renderer>(true);
             foreach (var r in rs) r.sharedMaterial.EnableKeyword("_EMISSION");
             renderers.Add(rs);
         }
@@ -308,8 +384,33 @@ namespace Restory
         {
             for (int i = 0; i < hits.Count; i++)
             {
+                var hit = hits[i];
+                if (hit == null) continue;
                 var t = PartTransform(i);
-                if (hits[i] != null && t != null) hits[i].position = t.position;
+                bool active = t != null && CanInteract(ids[i]);
+                if (hit.gameObject.activeSelf != active) hit.gameObject.SetActive(active);
+                if (t != null) hit.position = VisualCenter(t);
+            }
+        }
+
+        private bool CanInteract(string id)
+        {
+            var m = Bench == null ? null : Bench.Model;
+            if (m == null) return false;
+            switch (id)
+            {
+                case "cover": return true;
+                case "battery":
+                    return m.NeedsBatteryReplacement && (m.CanRemoveBattery() || m.CanInstallBattery());
+                case "ram0":
+                case "ram1":
+                    if (!m.NeedsRamService) return false;
+                    int index = id == "ram1" ? 1 : 0;
+                    if (m.RamRemovalRequired)
+                        return m.CanRemoveRam(index) || m.CanInstallRam(index);
+                    return m.CanReseatRam();
+                default:
+                    return false;
             }
         }
 
@@ -330,10 +431,10 @@ namespace Restory
         {
             switch (ids[index])
             {
-                case "battery": return Device.BatteryHome;
-                case "ram0": return Device.RamHome(0);
-                case "ram1": return Device.RamHome(1);
-                case "cover": return Device.CoverSocket;
+                case "battery": return Device.BatteryPoint;
+                case "ram0": return Device.RamPoint(0);
+                case "ram1": return Device.RamPoint(1);
+                case "cover": return Device.CoverPoint;
                 default: return Device.transform.position;
             }
         }
@@ -342,12 +443,51 @@ namespace Restory
         {
             var ray = cam.ScreenPointToRay(Input.mousePosition);
             var found = Physics.RaycastAll(ray, 5f);
+            float best = float.MaxValue;
+            int result = -1;
             for (int i = 0; i < found.Length; i++)
             {
                 var handle = found[i].collider.GetComponent<PartHandle>();
-                if (handle != null) return ids.IndexOf(handle.partId);
+                if (handle == null) continue;
+                int idx = ids.IndexOf(handle.partId);
+                if (idx < 0) continue;
+                if (found[i].distance < best)
+                {
+                    best = found[i].distance;
+                    result = idx;
+                }
             }
-            return -1;
+            return result;
+        }
+
+        private static Bounds BoundsOf(Renderer[] rs)
+        {
+            if (rs == null || rs.Length == 0) return new Bounds(Vector3.zero, Vector3.zero);
+            bool any = false;
+            Bounds b = new Bounds();
+            for (int i = 0; i < rs.Length; i++)
+            {
+                if (rs[i] == null) continue;
+                if (!any) { b = rs[i].bounds; any = true; }
+                else b.Encapsulate(rs[i].bounds);
+            }
+            return any ? b : new Bounds(Vector3.zero, Vector3.zero);
+        }
+
+        private static Vector3 VisualCenter(Transform t)
+        {
+            if (t == null) return Vector3.zero;
+            var rs = t.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return t.position;
+            bool any = false;
+            Bounds b = new Bounds();
+            for (int i = 0; i < rs.Length; i++)
+            {
+                if (rs[i] == null || !rs[i].enabled) continue;
+                if (!any) { b = rs[i].bounds; any = true; }
+                else b.Encapsulate(rs[i].bounds);
+            }
+            return any ? b.center : t.position;
         }
 
         private void Highlight(int index, bool on, Color? color = null)

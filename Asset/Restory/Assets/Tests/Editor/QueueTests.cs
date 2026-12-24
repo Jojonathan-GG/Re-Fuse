@@ -20,6 +20,28 @@ public class QueueTests
     }
 
     [Test]
+    public void laptop_service_types_vary_after_day_one()
+    {
+        bool sawBattery = false, sawRam = false, sawCleaning = false;
+        var r = new Random(11);
+        for (int i = 0; i < 60; i++)
+        {
+            string fault = DirectorRules.RandomFault(r, "laptop", 2);
+            if (fault == "battery_dead") sawBattery = true;
+            else if (fault == "ram_dead") sawRam = true;
+            else if (fault == "dust_clog") sawCleaning = true;
+        }
+        Assert.IsTrue(sawBattery, "battery jobs remain part of the rotation");
+        Assert.IsTrue(sawRam, "later laptops can ask for a RAM replacement");
+        Assert.IsTrue(sawCleaning, "later laptops can ask for a cleaning");
+
+        var rDay1 = new Random(5);
+        for (int i = 0; i < 30; i++)
+            Assert.AreEqual("battery_dead", DirectorRules.RandomFault(rDay1, "laptop", 1),
+                "day one laptop service is only the battery replacement");
+    }
+
+    [Test]
     public void queue_survives_save_roundtrip()
     {
         SaveSystem.Delete();

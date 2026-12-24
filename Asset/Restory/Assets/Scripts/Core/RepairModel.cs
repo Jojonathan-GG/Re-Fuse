@@ -21,15 +21,24 @@ namespace Restory
         public bool CoverClosed = true;
         public bool CoverOpenedOnce;
 
+        // Service type requirements, derived from the job fault.
+        public bool NeedsBatteryReplacement;
+        public bool NeedsRamService;
+        public bool NeedsCleaning;
+        public bool RamRemovalRequired;
+
         public bool BatteryRemoved;
         public bool BatteryInstalled;
 
-        public float Dirt = 1f;
+        public float Dirt;
         public bool DustCleaned;
 
-        public int RamNeeded = 2;
+        public int RamNeeded;
         public int RamSeated;
+        public int RamRemoved;
         public bool RamReseated;
+        private bool[] ramRemoved = new bool[2];
+        private bool[] ramInstalled = new bool[2];
 
         public bool PasteApplied;
         public bool HintUsed;
@@ -39,15 +48,32 @@ namespace Restory
 
         public static RepairModel Laptop(string fault)
         {
+            if (string.IsNullOrEmpty(fault)) fault = "battery_dead";
+            bool battery = fault == "battery_dead";
+            bool ram = fault == "ram_dead";
+            bool clean = fault == "dust_clog";
+            if (!battery && !ram && !clean)
+            {
+                fault = "battery_dead";
+                battery = true;
+            }
+
             var m = new RepairModel
             {
                 Device = "laptop",
                 Fault = fault,
                 ScrewTotal = 8,
-                RamNeeded = 0,
+                NeedsBatteryReplacement = battery,
+                NeedsRamService = ram,
+                RamRemovalRequired = ram,
+                NeedsCleaning = clean,
+                Dirt = clean ? 1f : 0f,
+                RamNeeded = ram ? 2 : 0,
                 CoverClosed = true
             };
             m.screwRemoved = new bool[8];
+            m.ramRemoved = new bool[2];
+            m.ramInstalled = new bool[2];
             return m;
         }
 
@@ -56,13 +82,31 @@ namespace Restory
             var m = new RepairModel
             {
                 Device = "pc",
-                Fault = fault,
+                Fault = string.IsNullOrEmpty(fault) ? "dust_clog" : fault,
                 ScrewTotal = 2,
+                NeedsBatteryReplacement = false,
+                NeedsRamService = true,
+                RamRemovalRequired = false,
+                NeedsCleaning = true,
+                Dirt = 1f,
                 RamNeeded = 2,
                 CoverClosed = true
             };
             m.screwRemoved = new bool[2];
+            m.ramRemoved = new bool[2];
+            m.ramInstalled = new bool[2];
             return m;
+        }
+
+        public static string FaultLabel(string device, string fault)
+        {
+            switch (fault)
+            {
+                case "battery_dead": return "Ganti Baterai";
+                case "ram_dead": return "Ganti RAM";
+                case "dust_clog": return device == "pc" ? "Bersihkan Debu & RAM" : "Bersihkan Debu";
+                default: return "Servis";
+            }
         }
 
         public bool RemoveOneScrew()
@@ -116,7 +160,7 @@ namespace Restory
 
         public bool CanRemoveBattery()
         {
-            return CoverOpen && !BatteryRemoved;
+            return NeedsBatteryReplacement && CoverOpen && !BatteryRemoved;
         }
 
         public void RemoveBattery()
@@ -128,7 +172,7 @@ namespace Restory
 
         public bool CanInstallBattery()
         {
-            return CoverOpen && BatteryRemoved && !BatteryInstalled;
+            return NeedsBatteryReplacement && CoverOpen && BatteryRemoved && !BatteryInstalled;
         }
 
         public void InstallBattery()
@@ -139,26 +183,80 @@ namespace Restory
 
         public bool CanClean()
         {
-            return CoverOpen && Dirt > 0.05f;
+            return NeedsCleaning && CoverOpen && Dirt > 0.05f;
         }
 
         public void Spray(float dt)
         {
-            if (!CoverOpen) return;
+            if (!CoverOpen || !NeedsCleaning) return;
             Dirt = Mathf.Max(0f, Dirt - 0.30f * Mathf.Max(0f, dt));
             DustCleaned = Dirt <= 0.05f;
         }
 
         public void Brush(float dt)
         {
-            if (!CoverOpen) return;
+            if (!CoverOpen || !NeedsCleaning) return;
             Dirt = Mathf.Max(0f, Dirt - 0.20f * Mathf.Max(0f, dt));
             DustCleaned = Dirt <= 0.05f;
         }
 
+        public bool CanRemoveRam(int index)
+        {
+            if (!CoverOpen || !NeedsRamService || !RamRemovalRequired) return false;
+            if (index < 0 || index >= 2) return false;
+            return !ramRemoved[index];
+        }
+
+        public bool RemoveRam(int index)
+        {
+            if (!CanRemoveRam(index)) return false;
+            ramRemoved[index] = true;
+            ramInstalled[index] = false;
+            RamRemoved++;
+            RamReseated = false;
+            return true;
+        }
+
+        public bool CanInstallRam(int index)
+        {
+            if (!CoverOpen || !NeedsRamService) return false;
+            if (index < 0 || index >= 2) return false;
+            if (RamRemovalRequired) return ramRemoved[index] && !ramInstalled[index];
+            return RamSeated < RamNeeded;
+        }
+
+        public bool InstallRam(int index)
+        {
+            if (!CanInstallRam(index)) return false;
+            if (RamRemovalRequired)
+            {
+                ramInstalled[index] = true;
+                int count = 0;
+                for (int i = 0; i < 2; i++)
+                    if (ramInstalled[i]) count++;
+                RamSeated = count;
+            }
+            else
+            {
+                RamSeated++;
+            }
+            RamReseated = RamSeated >= RamNeeded;
+            return true;
+        }
+
+        public bool IsRamRemoved(int index)
+        {
+            return index >= 0 && index < 2 && ramRemoved[index];
+        }
+
+        public bool IsRamInstalled(int index)
+        {
+            return index >= 0 && index < 2 && ramInstalled[index];
+        }
+
         public bool CanReseatRam()
         {
-            return CoverOpen && RamNeeded > 0 && RamSeated < RamNeeded;
+            return CoverOpen && NeedsRamService && !RamRemovalRequired && RamSeated < RamNeeded;
         }
 
         public void ReseatRam()
@@ -201,9 +299,19 @@ namespace Restory
             reason = "";
             if (Device == "laptop")
             {
-                if (!BatteryInstalled)
+                if (NeedsBatteryReplacement && !BatteryInstalled)
                 {
                     reason = "Baterai belum terpasang";
+                    return false;
+                }
+                if (NeedsRamService && !RamReseated)
+                {
+                    reason = "RAM belum diganti";
+                    return false;
+                }
+                if (NeedsCleaning && Dirt > 0.05f)
+                {
+                    reason = "Debu masih menempel";
                     return false;
                 }
                 if (!CoverClosed)
@@ -219,12 +327,12 @@ namespace Restory
             }
             else
             {
-                if (Dirt > 0.05f)
+                if (NeedsCleaning && Dirt > 0.05f)
                 {
                     reason = "Debu masih menempel";
                     return false;
                 }
-                if (!RamReseated)
+                if (NeedsRamService && !RamReseated)
                 {
                     reason = "RAM belum di-reseat";
                     return false;
