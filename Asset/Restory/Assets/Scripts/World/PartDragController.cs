@@ -666,6 +666,12 @@ namespace Restory
 
         private int RaycastPart()
         {
+            string id = PickIdAt(Input.mousePosition);
+            return id != null ? ids.IndexOf(id) : -1;
+        }
+
+        private string PickIdAt(Vector2 screenPos)
+        {
             activePick.Clear();
             for (int i = 0; i < ids.Count; i++)
             {
@@ -680,12 +686,19 @@ namespace Restory
                     activePick.Add(m);
                 }
             }
-            if (activePick.Count == 0) return -1;
-            var ray = cam.ScreenPointToRay(Input.mousePosition);
+            if (activePick.Count == 0) return null;
+            var ray = cam.ScreenPointToRay(screenPos);
             float distance;
-            string id = PartPickResolver.PickNearest(ray, activePick, out distance);
-            if (id == null) return -1;
-            return ids.IndexOf(id);
+            return PartPickResolver.PickNearest(ray, activePick, out distance);
+        }
+
+        /// <summary>Test hook: run the real triangle picker at a screen point.</summary>
+        public string DebugPickAt(Vector2 screenPos)
+        {
+            cam = Camera.main;
+            if (cam == null || Bench == null || Device == null || Bench.Model == null) return null;
+            if (boundDevice != Device) Rebuild();
+            return PickIdAt(screenPos);
         }
 
         private static Bounds BoundsOf(Renderer[] rs)

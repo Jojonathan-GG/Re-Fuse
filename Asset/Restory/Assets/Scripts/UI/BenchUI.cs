@@ -20,6 +20,7 @@ namespace Restory
 
         private readonly Dictionary<string, Button> toolButtons = new Dictionary<string, Button>();
         private string tool = "hand";
+        private string lastTraySignature;
 
         private float sprayAccum;
         private float hintPulse;
@@ -268,7 +269,7 @@ namespace Restory
             tool = "hand";
             sprayAccum = 0f;
             hintPulse = 0f;
-            UpdateTrayHighlight();
+            RefreshToolTray();
             if (bench != null && bench.Device != null && bench.Device.IsPc) tool = "hand";
         }
 
@@ -289,6 +290,60 @@ namespace Restory
             tool = id;
             if (AudioManager.I != null) AudioManager.I.Sfx("SFX/ui/tool_select", 0.8f);
             UpdateTrayHighlight();
+        }
+
+        private void RefreshToolTray()
+        {
+            var state = director != null ? director.State : null;
+            var visible = ToolRules.VisibleTools(state);
+            string signature = string.Join(",", visible);
+            if (signature != lastTraySignature)
+            {
+                lastTraySignature = signature;
+                LayoutToolTray(visible);
+            }
+            if (!visible.Contains(tool)) tool = ToolRules.Hand;
+            UpdateTrayHighlight();
+        }
+
+        private void LayoutToolTray(List<string> visible)
+        {
+            foreach (var kv in toolButtons)
+                if (kv.Value != null) kv.Value.gameObject.SetActive(false);
+            int n = visible.Count;
+            if (n <= 0) return;
+            const float left = 0.02f;
+            const float right = 0.98f;
+            const float gap = 0.02f;
+            float width = (right - left - gap * (n - 1)) / n;
+            for (int i = 0; i < n; i++)
+            {
+                Button btn;
+                if (!toolButtons.TryGetValue(visible[i], out btn) || btn == null) continue;
+                btn.gameObject.SetActive(true);
+                var rt = btn.GetComponent<RectTransform>();
+                if (rt == null) continue;
+                float aMin = left + i * (width + gap);
+                float aMax = aMin + width;
+                rt.anchorMin = new Vector2(aMin, 0.16f);
+                rt.anchorMax = new Vector2(aMax, 0.84f);
+                rt.offsetMin = new Vector2(4, 0);
+                rt.offsetMax = new Vector2(-4, 0);
+            }
+        }
+
+        public List<string> DebugVisibleTools()
+        {
+            var result = new List<string>();
+            var state = director != null ? director.State : null;
+            var visible = ToolRules.VisibleTools(state);
+            for (int i = 0; i < visible.Count; i++)
+            {
+                Button btn;
+                if (toolButtons.TryGetValue(visible[i], out btn) && btn != null && btn.gameObject.activeSelf)
+                    result.Add(visible[i]);
+            }
+            return result;
         }
 
         private void UpdateTrayHighlight()
@@ -374,7 +429,7 @@ namespace Restory
             hintPulse -= Time.deltaTime;
             toastCooldown -= Time.deltaTime;
             UpdateChecklist();
-            UpdateTrayHighlight();
+            RefreshToolTray();
 
             if (Input.GetKeyDown(KeyCode.Space)) UseHint();
         }

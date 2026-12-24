@@ -62,6 +62,31 @@ public class GameStateTests
     }
 
     [Test]
+    public void EquipmentList_HidesUnownedUpgradesAndReplacesBaseTools()
+    {
+        var s = new GameState();
+        s.ResetNewGame();
+        CollectionAssert.AreEqual(new[] { "hand", "screwdriver", "brush" }, ToolRules.VisibleTools(s),
+            "unowned upgrades must stay out of the equipment list");
+        Assert.IsFalse(ToolRules.IsToolVisible("electric", s));
+        Assert.IsFalse(ToolRules.IsToolVisible("duster", s));
+        Assert.IsTrue(ToolRules.IsToolVisible("screwdriver", s));
+        Assert.IsTrue(ToolRules.IsToolVisible("brush", s));
+
+        s.AddItem(ToolRules.DusterInventory);
+        CollectionAssert.AreEqual(new[] { "hand", "screwdriver", "duster" }, ToolRules.VisibleTools(s),
+            "owned air duster replaces the level-1 brush");
+        Assert.IsFalse(ToolRules.IsToolVisible("brush", s));
+        Assert.IsTrue(ToolRules.IsToolVisible("duster", s));
+
+        s.AddItem(ToolRules.ElectricInventory);
+        CollectionAssert.AreEqual(new[] { "hand", "electric", "duster" }, ToolRules.VisibleTools(s),
+            "owned electric screwdriver replaces the level-1 screwdriver");
+        Assert.IsFalse(ToolRules.IsToolVisible("screwdriver", s));
+        Assert.IsTrue(ToolRules.IsToolVisible("electric", s));
+    }
+
+    [Test]
     public void FinishJob_HoldsPaymentUntilCollected()
     {
         var s = new GameState();

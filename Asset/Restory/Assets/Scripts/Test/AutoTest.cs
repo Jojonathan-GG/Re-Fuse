@@ -57,6 +57,10 @@ namespace Restory
             var laptop = director.Bench.Model;
             var laptopDev = director.Bench.Device;
             Check(laptop != null && laptopDev != null, "LAPTOP_MODEL");
+            var toolsAtStart = director.Bench.BenchHud.DebugVisibleTools();
+            Check(toolsAtStart.Count == 3 && toolsAtStart.Contains("hand") &&
+                  toolsAtStart.Contains("screwdriver") && toolsAtStart.Contains("brush"),
+                "TOOLS_HIDE_UNOWNED " + string.Join(",", toolsAtStart));
 
             if (laptop != null && laptopDev != null)
             {
@@ -64,6 +68,11 @@ namespace Restory
                     Check(director.Bench.Screws != null && director.Bench.Screws.DebugRemove(i),
                         "LAPTOP_SCREW_REMOVE_" + i);
                 laptopDev.ApplyAll();
+                Vector3 coverScreen = director.Rig.Cam.WorldToScreenPoint(laptopDev.CoverPoint);
+                string pickedCover = director.Bench.Parts != null
+                    ? director.Bench.Parts.DebugPickAt(new Vector2(coverScreen.x, coverScreen.y))
+                    : null;
+                Check(pickedCover == "cover", "LAPTOP_COVER_PICK " + pickedCover);
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("cover"), "LAPTOP_COVER_REMOVE");
                 laptopDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
@@ -213,6 +222,11 @@ namespace Restory
             var pc = director.Bench.Model;
             var pcDev = director.Bench.Device;
             Check(pc != null && pcDev != null, "PC_MODEL");
+            var toolsAfterDuster = director.Bench.BenchHud.DebugVisibleTools();
+            Check(toolsAfterDuster.Count == 3 && toolsAfterDuster.Contains("hand") &&
+                  toolsAfterDuster.Contains("screwdriver") && toolsAfterDuster.Contains("duster") &&
+                  !toolsAfterDuster.Contains("brush") && !toolsAfterDuster.Contains("electric"),
+                "TOOLS_DUSTER_REPLACES_BRUSH " + string.Join(",", toolsAfterDuster));
 
             if (pc != null && pcDev != null)
             {

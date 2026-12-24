@@ -61,7 +61,7 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 | Pause menu | **Esc** in the shop |
 | Leave the repair bench | **Esc** (or the X on the checklist card) |
 | Hint at the repair bench | **Space** |
-| Select a tool | Click a tool in the bottom tray (**Tangan**, **Obeng**, **Obeng Listrik**, **Duster**, **Sikat**) |
+| Select a tool | Click a tool in the bottom tray (**Tangan**, **Obeng**, **Obeng Listrik**, **Duster**, **Sikat**). Unowned upgrades are hidden from the tray; once delivered, **Obeng Listrik** replaces **Obeng** and **Duster** replaces **Sikat** |
 | Work on dust / paste / power test | Hold left mouse on the circular marker |
 | Remove a screw | Select **Obeng** or **Obeng Listrik** (screws cannot be turned with **Tangan**), then hold the **Lepas baut** marker or hover a bright screw head and hold left mouse (~0,35 dtk) |
 | Install a screw | Select **Obeng** or **Obeng Listrik**, then hold the **Pasang baut** marker (one screw per hold), or hover the next screw in the tray and hold left mouse |
@@ -126,7 +126,7 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 58/58`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 60/60`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 

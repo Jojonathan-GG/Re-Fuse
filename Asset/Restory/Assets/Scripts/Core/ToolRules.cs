@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Restory
 {
     /// <summary>Tool selection rules and shop-to-inventory mapping.</summary>
@@ -23,6 +25,36 @@ namespace Restory
                 default:
                     return !string.IsNullOrEmpty(tool);
             }
+        }
+
+        /// <summary>
+        /// Equipment tray visibility: unowned upgrades are hidden, and an owned
+        /// upgrade replaces its level-1 tool in the same slot.
+        /// </summary>
+        public static bool IsToolVisible(string tool, GameState state)
+        {
+            switch (tool)
+            {
+                case Electric:
+                    return CanSelect(Electric, state);
+                case Duster:
+                    return CanSelect(Duster, state);
+                case Screwdriver:
+                    return state == null || !state.OwnsTool(ElectricInventory);
+                case Brush:
+                    return state == null || !state.OwnsTool(DusterInventory);
+                default:
+                    return !string.IsNullOrEmpty(tool);
+            }
+        }
+
+        public static List<string> VisibleTools(GameState state)
+        {
+            var list = new List<string>();
+            list.Add(Hand);
+            list.Add(state != null && state.OwnsTool(ElectricInventory) ? Electric : Screwdriver);
+            list.Add(state != null && state.OwnsTool(DusterInventory) ? Duster : Brush);
+            return list;
         }
 
         public static string MissingMessage(string tool)
