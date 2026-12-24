@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -68,6 +69,8 @@ namespace Restory
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("05_inside");
                 Check(laptop.CoverOpen, "LAPTOP_COVER_OPEN");
+                var laptopCover = laptopDev.FindBinding("cover");
+                Check(laptopCover != null && laptopCover.hasLoose, "LAPTOP_COVER_LOOSE_ON_MAT");
                 Check(laptopDev.PartBindings.Count >= 16, "LAPTOP_ALL_PARTS " + laptopDev.PartBindings.Count);
                 Check(laptopDev.FindBinding("comp_Speaker_L") != null, "LAPTOP_SPEAKER_BOUND");
                 Check(laptopDev.FindBinding("comp_Motherboard") != null, "LAPTOP_MOTHERBOARD_BOUND");
@@ -75,16 +78,51 @@ namespace Restory
                     "LAPTOP_SPEAKER_REMOVE");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_Speaker_L"),
                     "LAPTOP_SPEAKER_INSTALL");
-                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_Motherboard"),
-                    "LAPTOP_MOTHERBOARD_REMOVE");
-                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_Motherboard"),
-                    "LAPTOP_MOTHERBOARD_INSTALL");
+                Check(director.Bench.Parts != null && !director.Bench.Parts.DebugRemove("comp_Motherboard"),
+                    "LAPTOP_MOTHERBOARD_BLOCKED_UNTIL_UPPER_REMOVED");
 
+                // Tear the laptop all the way down: any layer-1 part may start,
+                // but the motherboard only unlocks once every part above it is out.
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("battery"), "LAPTOP_BATTERY_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram0"), "LAPTOP_RAM0_REMOVE");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram1"), "LAPTOP_RAM1_REMOVE");
+                foreach (var b in new List<PartBinding>(laptopDev.PartBindings))
+                {
+                    if (b.id == "cover" || b.id == "battery" || b.id == "ram0" || b.id == "ram1" ||
+                        b.id == "comp_Motherboard" || PartDragResolver.IsLaptopTopPart(b.id)) continue;
+                    Check(director.Bench.Parts.DebugRemove(b.id), "LAPTOP_PART_REMOVE_" + b.id);
+                }
+                laptopDev.transform.rotation = Quaternion.identity;
+                laptopDev.ApplyAll();
+                foreach (var b in new List<PartBinding>(laptopDev.PartBindings))
+                {
+                    if (!PartDragResolver.IsLaptopTopPart(b.id)) continue;
+                    Check(director.Bench.Parts.DebugRemove(b.id), "LAPTOP_TOP_REMOVE_" + b.id);
+                }
+                laptopDev.transform.rotation = Quaternion.Euler(180f, 0f, 0f);
+                laptopDev.ApplyAll();
+                Check(director.Bench.Parts.DebugRemove("comp_Motherboard"), "LAPTOP_MOTHERBOARD_REMOVE");
+                Check(director.Bench.Parts.DebugInstall("comp_Motherboard"), "LAPTOP_MOTHERBOARD_INSTALL");
+
+                foreach (var b in new List<PartBinding>(laptopDev.PartBindings))
+                {
+                    if (b.id == "cover" || b.id == "battery" || b.id == "ram0" || b.id == "ram1" ||
+                        b.id == "comp_Motherboard" || PartDragResolver.IsLaptopTopPart(b.id)) continue;
+                    Check(director.Bench.Parts.DebugInstall(b.id), "LAPTOP_PART_INSTALL_" + b.id);
+                }
+                Check(director.Bench.Parts.DebugInstall("battery"), "LAPTOP_BATTERY_INSTALL");
+                Check(director.Bench.Parts.DebugInstall("ram0"), "LAPTOP_RAM0_INSTALL");
+                Check(director.Bench.Parts.DebugInstall("ram1"), "LAPTOP_RAM1_INSTALL");
+                laptopDev.transform.rotation = Quaternion.identity;
+                laptopDev.ApplyAll();
+                foreach (var b in new List<PartBinding>(laptopDev.PartBindings))
+                {
+                    if (!PartDragResolver.IsLaptopTopPart(b.id)) continue;
+                    Check(director.Bench.Parts.DebugInstall(b.id), "LAPTOP_TOP_INSTALL_" + b.id);
+                }
+                laptopDev.transform.rotation = Quaternion.Euler(180f, 0f, 0f);
                 laptopDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.2f);
-
-                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("battery"), "LAPTOP_BATTERY_INSTALL");
 
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("cover"), "LAPTOP_COVER_INSTALL");
                 for (int i = 0; i < laptop.ScrewTotal; i++)
@@ -186,17 +224,46 @@ namespace Restory
                 pcDev.ApplyAll();
                 yield return new WaitForSecondsRealtime(0.6f);
                 yield return Shot("09_pc_open");
+                var pcCover = pcDev.FindBinding("cover");
+                Check(pcCover != null && pcCover.hasLoose, "PC_COVER_LOOSE_ON_MAT");
                 Check(pcDev.PartBindings.Count >= 12, "PC_ALL_PARTS " + pcDev.PartBindings.Count);
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("comp_GPU"),
                     "PC_GPU_REMOVE");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("comp_GPU"),
                     "PC_GPU_INSTALL");
+                bool hasCpu = pcDev.FindBinding("comp_CPU") != null;
+                if (hasCpu)
+                    Check(director.Bench.Parts != null && !director.Bench.Parts.DebugRemove("comp_CPU"),
+                        "PC_CPU_BLOCKED_UNTIL_UPPER_REMOVED");
+                Check(director.Bench.Parts != null && !director.Bench.Parts.DebugRemove("comp_Motherboard"),
+                    "PC_MB_BLOCKED_UNTIL_UPPER_REMOVED");
+
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram0"), "PC_RAM_REMOVE_0");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugRemove("ram1"), "PC_RAM_REMOVE_1");
+                foreach (var b in new List<PartBinding>(pcDev.PartBindings))
+                {
+                    if (b.id == "cover" || b.id == "ram0" || b.id == "ram1" ||
+                        b.id == "comp_CPU" || b.id == "comp_Motherboard") continue;
+                    Check(director.Bench.Parts.DebugRemove(b.id), "PC_PART_REMOVE_" + b.id);
+                }
+                if (hasCpu)
+                    Check(director.Bench.Parts.DebugRemove("comp_CPU"), "PC_CPU_REMOVE");
+                Check(director.Bench.Parts.DebugRemove("comp_Motherboard"), "PC_MB_REMOVE");
+                Check(director.Bench.Parts.DebugInstall("comp_Motherboard"), "PC_MB_INSTALL");
+                if (hasCpu)
+                    Check(director.Bench.Parts.DebugInstall("comp_CPU"), "PC_CPU_INSTALL");
+                foreach (var b in new List<PartBinding>(pcDev.PartBindings))
+                {
+                    if (b.id == "cover" || b.id == "ram0" || b.id == "ram1" ||
+                        b.id == "comp_CPU" || b.id == "comp_Motherboard") continue;
+                    Check(director.Bench.Parts.DebugInstall(b.id), "PC_PART_INSTALL_" + b.id);
+                }
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram0"), "PC_RAM_0");
+                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram1"), "PC_RAM_1");
 
                 pc.Spray(6f);
                 pc.Brush(6f);
                 pcDev.ApplyDust(pc.Dirt);
-                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram0"), "PC_RAM_0");
-                Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("ram1"), "PC_RAM_1");
                 Check(director.Bench.Parts != null && director.Bench.Parts.DebugInstall("cover"), "PC_COVER_INSTALL");
                 for (int i = 0; i < pc.ScrewTotal; i++)
                     Check(director.Bench.Screws != null && director.Bench.Screws.DebugInstall(i),

@@ -13,6 +13,8 @@ namespace Restory
         public RepairJob Job { get { return currentJob; } }
         public Action Changed;
         public Vector3 DeviceCenter { get; private set; }
+        public Rect MatRect { get; private set; }
+        public Bounds TrayBounds { get; private set; }
 
         private GameObject current;
         private RepairJob currentJob;
@@ -27,6 +29,8 @@ namespace Restory
         private DevicePlacer placer;
 
         private static readonly Vector3 MatCenter = new Vector3(0f, 0.758f, 0.18f);
+        private const float MatHalfWidth = 0.625f;
+        private const float MatHalfDepth = 0.31f;
 
         public void Enter(RepairJob job)
         {
@@ -79,7 +83,11 @@ namespace Restory
             CreateScrewTray(new Vector3(b.center.x + right, MatCenter.y, b.center.z + 0.04f));
 
             Device = current.AddComponent<RepairDevice>();
+            MatRect = new Rect(MatCenter.x - MatHalfWidth, MatCenter.z - MatHalfDepth,
+                MatHalfWidth * 2f, MatHalfDepth * 2f);
             Device.Bind(Model, inst, isPc);
+            Device.MatRect = MatRect;
+            Device.MatTopY = MatCenter.y;
             Device.SetTray(trayPoint);
             DeviceCenter = Device.WorldBounds.center;
 
@@ -118,7 +126,11 @@ namespace Restory
         {
             trayPoint = position;
             var prefab = Resources.Load<GameObject>("ModelsV2/Screw_Tray");
-            if (prefab == null) return;
+            if (prefab == null)
+            {
+                TrayBounds = new Bounds(position, new Vector3(0.09f, 0.02f, 0.05f));
+                return;
+            }
             tray = Instantiate(prefab, transform);
             tray.name = "ScrewTray";
             MaterialFixer.ApplyV2(tray);
@@ -128,7 +140,8 @@ namespace Restory
                 position.x - b.center.x,
                 position.y - b.min.y,
                 position.z - b.center.z);
-            trayPoint = GetBounds(tray).center + Vector3.up * 0.006f;
+            TrayBounds = GetBounds(tray);
+            trayPoint = TrayBounds.center + Vector3.up * 0.006f;
         }
 
         private static Bounds GetBounds(GameObject go)

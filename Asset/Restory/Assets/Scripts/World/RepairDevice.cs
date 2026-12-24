@@ -68,8 +68,29 @@ namespace Restory
         private Vector3 trayPoint;
         private bool hasTray;
         private int screwAnims;
+        private Vector3 topLocalNormal = Vector3.up;
+        private Vector3 openLocalNormal = Vector3.left;
+        private Quaternion coverFlatWorldRot = Quaternion.identity;
+        private Vector3 coverCenterOffsetWorld = Vector3.zero;
+        private Vector3 coverHalfExtents = new Vector3(0.16f, 0.004f, 0.11f);
+        private Bounds bodyBounds;
+        private Quaternion lastModelRotation = Quaternion.identity;
+        private Vector3 lastModelPosition;
+
+        public Rect MatRect = new Rect(-0.625f, -0.13f, 1.25f, 0.62f);
+        public float MatTopY = 0.758f;
 
         public IReadOnlyList<PartBinding> PartBindings { get { return partBindings; } }
+        public Bounds BodyBounds { get { return bodyBounds; } }
+        public Vector3 TopNormalWorld
+        {
+            get { return modelRoot != null ? modelRoot.TransformDirection(topLocalNormal).normalized : Vector3.up; }
+        }
+        public Vector3 OpenNormalWorld
+        {
+            get { return modelRoot != null ? modelRoot.TransformDirection(openLocalNormal).normalized : Vector3.left; }
+        }
+        public Vector3 SideNormalWorld { get { return IsPc ? OpenNormalWorld : TopNormalWorld; } }
 
         public void Bind(RepairModel model, GameObject instance, bool isPc)
         {
@@ -118,6 +139,10 @@ namespace Restory
                 coverHomeLocal = modelRoot.InverseTransformPoint(coverHome);
                 coverSeatLocal = modelRoot.InverseTransformPoint(coverSeat);
                 coverPointLocal = modelRoot.InverseTransformPoint(coverPoint);
+                coverFlatWorldRot = Cover.rotation;
+                coverCenterOffsetWorld = coverPoint - coverHome;
+                Bounds cb = BoundsOf(Cover.GetComponentsInChildren<Renderer>(true));
+                if (cb.size.sqrMagnitude > 0f) coverHalfExtents = cb.extents;
                 foreach (var r in Cover.GetComponentsInChildren<Renderer>(true))
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -164,8 +189,48 @@ namespace Restory
             powerPoint = new Vector3(startBounds.max.x + 0.03f, startBounds.center.y, startBounds.center.z);
 
             BuildPartBindings(instance, isPc);
+            Bounds full = WorldBounds;
+            if (isPc)
+            {
+                Vector3 outward = coverPoint - full.center;
+                if (outward.sqrMagnitude < 1e-8f) outward = Vector3.left;
+                openLocalNormal = modelRoot.InverseTransformDirection(outward.normalized).normalized;
+            }
+            else
+            {
+                var lid = FindDeep(instance.transform, "Display_Lid");
+                Vector3 top = lid != null ? CenterOf(lid) - full.center : Vector3.up;
+                if (top.sqrMagnitude < 1e-8f) top = Vector3.up;
+                topLocalNormal = modelRoot.InverseTransformDirection(top.normalized).normalized;
+            }
+            bodyBounds = full;
             bound = true;
             ApplyAll();
+            lastModelRotation = modelRoot.rotation;
+            lastModelPosition = modelRoot.position;
+        }
+
+        private void LateUpdate()
+        {
+            if (!bound || modelRoot == null) return;
+            if (modelRoot.rotation == lastModelRotation && modelRoot.position == lastModelPosition) return;
+            lastModelRotation = modelRoot.rotation;
+            lastModelPosition = modelRoot.position;
+            ApplyAll();
+        }
+
+        private static Bounds BoundsOf(Renderer[] renderers)
+        {
+            if (renderers == null || renderers.Length == 0) return new Bounds();
+            bool any = false;
+            Bounds b = new Bounds();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null) continue;
+                if (!any) { b = renderers[i].bounds; any = true; }
+                else b.Encapsulate(renderers[i].bounds);
+            }
+            return any ? b : new Bounds();
         }
 
         private void BuildPartBindings(GameObject instance, bool isPc)
@@ -501,16 +566,34 @@ namespace Restory
 
             if (Cover != null)
             {
-                // Lift the lid/panel up and aside so it does not hide the parts
-                // underneath from the overhead workbench camera.
-                Vector3 aside = Model.CoverOpen
-                    ? (IsPc ? new Vector3(0.34f, 0.22f, 0f) : new Vector3(0.28f, 0.20f, 0.02f))
-                    : Vector3.zero;
-                Cover.position = Model.CoverOpen
-                    ? W(coverHomeLocal) + modelRoot.TransformDirection(aside)
-                    : W(coverSeatLocal);
                 var cb = FindBinding(CoverId);
-                if (!Model.CoverOpen && cb != null) Cover.localRotation = cb.homeLocalRot;
+                if (Model.CoverOpen)
+                {
+                    // An opened cover is a loose item resting on the mat, not a
+                    // magnetised appendage of the device.
+                    if (cb != null)
+                    {
+                        if (!cb.hasLoose) PlaceCoverOnDefaultMat(cb);
+                        Cover.position = cb.loosePos;
+                        Cover.rotation = cb.looseRot;
+                        cb.detached = true;
+                    }
+                    else
+                    {
+                        Cover.position = W(coverHomeLocal) + modelRoot.TransformDirection(
+                            IsPc ? new Vector3(0.34f, 0.22f, 0f) : new Vector3(-0.32f, 0.02f, 0f));
+                    }
+                }
+                else
+                {
+                    Cover.position = W(coverSeatLocal);
+                    if (cb != null)
+                    {
+                        Cover.localRotation = cb.homeLocalRot;
+                        cb.hasLoose = false;
+                        cb.detached = false;
+                    }
+                }
             }
 
             if (Battery != null)
@@ -556,6 +639,18 @@ namespace Restory
             }
 
             ApplyDust(Model.Dirt);
+        }
+
+        private void PlaceCoverOnDefaultMat(PartBinding cb)
+        {
+            float targetX = MatRect.xMin + coverHalfExtents.x + 0.025f;
+            float targetZ = MatRect.center.y;
+            float targetY = MatTopY + coverHalfExtents.y + 0.012f;
+            Vector3 targetCenter = new Vector3(targetX, targetY, targetZ);
+            cb.detached = true;
+            cb.hasLoose = true;
+            cb.looseRot = coverFlatWorldRot;
+            cb.loosePos = targetCenter - coverCenterOffsetWorld;
         }
 
         private void ApplyRamSlot(Transform ram, int index, Vector3 homeLocal, Vector3 parkLocal)

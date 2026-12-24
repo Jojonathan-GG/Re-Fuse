@@ -6,10 +6,9 @@ namespace Restory
 {
     /// <summary>
     /// Grab a loose component with the bare hand (Tangan) and drop it onto its
-    /// socket to install it, or away from the socket to remove it. Every
-    /// physical component is removable, even when the current service does not
-    /// require touching it. Parts are caught by a magnet when brought close to
-    /// their home socket.
+    /// socket to install it, or onto the free mat to store it. Parts are picked
+    /// by their real mesh surface, obey side/tier access rules, and are never
+    /// magnetised while resting on the mat.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public class PartDragController : MonoBehaviour
@@ -17,9 +16,16 @@ namespace Restory
         public BenchView Bench;
         public RepairDevice Device;
 
-        private readonly List<Transform> hits = new List<Transform>();
         private readonly List<string> ids = new List<string>();
         private readonly List<Renderer[]> renderers = new List<Renderer[]>();
+        private readonly List<List<PartPickMesh>> pickMeshes = new List<List<PartPickMesh>>();
+        private readonly List<PartPickMesh> activePick = new List<PartPickMesh>();
+        private readonly Dictionary<Mesh, Vector3[]> meshVertexCache = new Dictionary<Mesh, Vector3[]>();
+        private readonly Dictionary<Mesh, int[]> meshTriCache = new Dictionary<Mesh, int[]>();
+        private readonly List<string> ruleIds = new List<string>();
+        private readonly List<bool> ruleDetached = new List<bool>();
+        private readonly List<Bounds> dropObstacles = new List<Bounds>();
+
         private RepairDevice boundDevice;
         private RepairJob placementJob;
         private Camera cam;
@@ -28,7 +34,6 @@ namespace Restory
         private int dragging = -1;
         private bool dragMagnet;
         private bool dragWasDetached;
-        private const float HitRadius = 0.045f;
         private const float SocketRadius = 0.18f;
         private const float MatTopY = 0.758f;
 
@@ -54,7 +59,6 @@ namespace Restory
 
             if (boundDevice != Device) Rebuild();
             RestorePlacements();
-            SyncHits();
 
             if (dragging >= 0)
             {
@@ -117,13 +121,16 @@ namespace Restory
 
             Vector3 socket = SocketFor(dragging);
             bool magnet = false;
+            bool overDevice = false;
             Plane plane = new Plane(Vector3.up, new Vector3(0f, 0.79f, 0f));
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
             float enter;
             if (plane.Raycast(ray, out enter))
             {
                 Vector3 point = ray.GetPoint(enter);
-                magnet = dragMagnet && PartDragResolver.WithinMagnet(point, socket);
+                var db = Device.BodyBounds;
+                overDevice = db.size.sqrMagnitude <= 0f || PartDragResolver.ContainsXZ(db, point);
+                magnet = dragMagnet && PartDragResolver.CanMagnet(point, db, socket);
                 Vector3 aim = magnet ? new Vector3(socket.x, point.y, socket.z) : point;
                 Vector3 currentCenter = VisualCenter(t);
                 float centerY = DragCenterHeight(t, aim);
@@ -136,11 +143,34 @@ namespace Restory
 
             Vector3 center = VisualCenter(t);
             bool near = magnet ||
-                        PartDragResolver.IsNear(center, socket, SocketRadius) ||
-                        PartDragResolver.WithinMagnet(center, socket);
-            Highlight(dragging, true, near ? new Color(0.5f, 1f, 0.6f) : new Color(1f, 0.82f, 0.25f));
-            Bench.BenchHud.ShowCursorProgress(near ? 1f : 0f,
-                near ? (magnet ? "Magnet — lepaskan" : "Lepaskan di soket") : "Seret ke soket / ke mat");
+                        (overDevice && (PartDragResolver.IsNear(center, socket, SocketRadius) ||
+                                        PartDragResolver.WithinMagnet(center, socket)));
+            string block = null;
+            bool canSeat = false;
+            if (near) canSeat = CanSeatPart(Bench.Model, ids[dragging], out block);
+            Color highlightColor = near && canSeat
+                ? new Color(0.5f, 1f, 0.6f)
+                : near ? new Color(1f, 0.35f, 0.25f) : new Color(1f, 0.82f, 0.25f);
+            Highlight(dragging, true, highlightColor);
+
+            string label;
+            float progress;
+            if (near && canSeat)
+            {
+                progress = 1f;
+                label = magnet ? "Magnet — lepaskan" : "Lepaskan di soket";
+            }
+            else if (near)
+            {
+                progress = 0f;
+                label = string.IsNullOrEmpty(block) ? "Tidak bisa dipasang di situ" : block;
+            }
+            else
+            {
+                progress = 0f;
+                label = "Seret ke soket / ke mat";
+            }
+            Bench.BenchHud.ShowCursorProgress(progress, label);
 
             if (!Input.GetMouseButtonUp(0) && !Input.GetMouseButtonUp(1)) return;
 
@@ -164,8 +194,7 @@ namespace Restory
             var own = dragged != null ? dragged.GetComponentsInChildren<Renderer>(true) : null;
             if (own != null && own.Length > 0)
             {
-                foot = own[0].bounds;
-                for (int i = 1; i < own.Length; i++) foot.Encapsulate(own[i].bounds);
+                foot = BoundsOf(own);
                 foot.center = new Vector3(target.x, foot.center.y, target.z);
             }
             else
@@ -237,124 +266,174 @@ namespace Restory
             var t = b.transform;
             Vector3 dropPos = t != null ? t.position : Vector3.zero;
             Quaternion dropRot = t != null ? t.rotation : Quaternion.identity;
-            bool installed = false;
-            bool canSeat = m.CoverOpen && near;
-            bool seal = canSeat || (id == "cover" && near);
 
+            if (near)
+            {
+                string reason;
+                if (!CanSeatPart(m, id, out reason)) { RejectDrop(t, reason); return; }
+                if (!TrySeatPart(m, id))
+                {
+                    RejectDrop(t, "Tidak bisa dipasang di situ");
+                    return;
+                }
+                Device.ApplyAll();
+                if (Bench.Job != null) JobPlacement.ClearPart(Bench.Job, id);
+                if (AudioManager.I != null) AudioManager.I.Sfx("SFX/shop/counter_knock", 0.6f);
+                return;
+            }
+
+            if (!CanDropOnMat(id, t))
+            {
+                RejectDrop(t, "Tempat di matras terhalang");
+                return;
+            }
+            if (!SetLoosePart(m, id, dropPos, dropRot))
+            {
+                RejectDrop(t, "Belum bisa dilepas");
+                return;
+            }
+            Device.ApplyAll();
+            if (Bench.Job != null) JobPlacement.StorePart(Bench.Job, id, dropPos, dropRot);
+            StartCoroutine(Settle(t));
+            if (AudioManager.I != null) AudioManager.I.Sfx("SFX/shop/counter_knock", 0.6f);
+        }
+
+        private void RejectDrop(Transform t, string reason)
+        {
+            Device.ApplyAll();
+            if (Bench != null && Bench.BenchHud != null && !string.IsNullOrEmpty(reason))
+                Bench.BenchHud.Notify(reason);
+        }
+
+        private bool TrySeatPart(RepairModel m, string id)
+        {
+            if (id == "cover")
+            {
+                if (!m.CoverOpen) return false;
+                m.CloseCover();
+                Device.ClearPartLoose(id);
+                return m.CoverClosed;
+            }
             if (PartDragResolver.IsGenericComponent(id))
             {
-                if (seal)
-                {
+                Device.ClearPartLoose(id);
+                return !Device.IsPartDetached(id);
+            }
+            switch (id)
+            {
+                case "battery":
+                    if (!m.NeedsBatteryReplacement)
+                    {
+                        Device.ClearPartLoose(id);
+                        return !Device.IsPartDetached(id);
+                    }
+                    if (m.CanInstallBattery())
+                    {
+                        bool ok = Bench.BenchHud != null
+                            ? Bench.BenchHud.InstallBatteryFromDrag()
+                            : InstallBatteryDirect(m);
+                        if (!ok) return false;
+                        Device.ClearPartLoose(id);
+                        return true;
+                    }
+                    if (!dragWasDetached && m.BatteryInstalled)
+                    {
+                        Device.ClearPartLoose(id);
+                        return true;
+                    }
+                    return false;
+                case "ram0":
+                case "ram1":
+                    int ramIndex = id == "ram1" ? 1 : 0;
+                    if (m.NeedsRamService && m.RamRemovalRequired)
+                    {
+                        if (m.CanInstallRam(ramIndex))
+                        {
+                            m.InstallRam(ramIndex);
+                            Device.ClearPartLoose(id);
+                            return m.IsRamInstalled(ramIndex);
+                        }
+                        if (!dragWasDetached && m.IsRamInstalled(ramIndex))
+                        {
+                            Device.ClearPartLoose(id);
+                            return true;
+                        }
+                        return false;
+                    }
+                    if (m.NeedsRamService && m.CanReseatRam()) m.ReseatRam();
                     Device.ClearPartLoose(id);
-                    installed = true;
-                }
-                else
-                {
-                    Device.SetPartLoose(id, dropPos, dropRot);
-                }
+                    return !Device.IsPartDetached(id);
+                default:
+                    return false;
             }
-            else
-            {
-                switch (id)
-                {
-                    case "battery":
-                        if (seal)
-                        {
-                            if (!m.NeedsBatteryReplacement)
-                            {
-                                Device.ClearPartLoose(id);
-                                installed = true;
-                            }
-                            else if (m.CanInstallBattery())
-                            {
-                                bool ok = Bench.BenchHud != null
-                                    ? Bench.BenchHud.InstallBatteryFromDrag()
-                                    : InstallBatteryDirect(m);
-                                if (ok)
-                                {
-                                    Device.ClearPartLoose(id);
-                                    installed = true;
-                                }
-                            }
-                            else if (!dragWasDetached && m.BatteryInstalled)
-                            {
-                                Device.ClearPartLoose(id);
-                                installed = true;
-                            }
-                        }
-                        else if (m.CoverOpen || Device.IsPartDetached(id))
-                        {
-                            if (m.NeedsBatteryReplacement && m.CanRemoveBattery()) m.RemoveBattery();
-                            Device.SetPartLoose(id, dropPos, dropRot);
-                        }
-                        break;
-                    case "ram0":
-                    case "ram1":
-                        int ramIndex = id == "ram1" ? 1 : 0;
-                        if (seal)
-                        {
-                            if (m.NeedsRamService && m.RamRemovalRequired)
-                            {
-                                if (m.CanInstallRam(ramIndex))
-                                {
-                                    m.InstallRam(ramIndex);
-                                    Device.ClearPartLoose(id);
-                                    installed = m.IsRamInstalled(ramIndex);
-                                }
-                                else if (!dragWasDetached && m.IsRamInstalled(ramIndex))
-                                {
-                                    Device.ClearPartLoose(id);
-                                    installed = true;
-                                }
-                            }
-                            else
-                            {
-                                if (m.NeedsRamService && m.CanReseatRam()) m.ReseatRam();
-                                Device.ClearPartLoose(id);
-                                installed = true;
-                            }
-                        }
-                        else if (m.CoverOpen || Device.IsPartDetached(id))
-                        {
-                            if (m.NeedsRamService && m.RamRemovalRequired && m.CanRemoveRam(ramIndex))
-                                m.RemoveRam(ramIndex);
-                            Device.SetPartLoose(id, dropPos, dropRot);
-                        }
-                        break;
-                    case "cover":
-                        if (near && m.CoverOpen)
-                        {
-                            m.CloseCover();
-                            installed = true;
-                        }
-                        else if (!near && !m.CoverOpen && m.ScrewsRemoved >= m.ScrewTotal)
-                        {
-                            m.OpenCover();
-                            installed = true;
-                        }
-                        else
-                        {
-                            installed = true;
-                        }
-                        break;
-                }
-            }
+        }
 
-            Device.ApplyAll();
+        private bool SetLoosePart(RepairModel m, string id, Vector3 pos, Quaternion rot)
+        {
+            switch (id)
+            {
+                case "battery":
+                    if (m.NeedsBatteryReplacement && m.CanRemoveBattery()) m.RemoveBattery();
+                    break;
+                case "ram0":
+                case "ram1":
+                    int ramIndex = id == "ram1" ? 1 : 0;
+                    if (m.NeedsRamService && m.RamRemovalRequired && m.CanRemoveRam(ramIndex))
+                        m.RemoveRam(ramIndex);
+                    break;
+                case "cover":
+                    if (!m.CoverOpen)
+                    {
+                        if (m.ScrewsRemoved < m.ScrewTotal) return false;
+                        m.OpenCover();
+                    }
+                    break;
+                default:
+                    if (!PartDragResolver.IsGenericComponent(id)) return false;
+                    break;
+            }
+            Device.SetPartLoose(id, pos, rot);
+            return true;
+        }
 
-            if (installed)
+        private bool CanDropOnMat(string id, Transform t)
+        {
+            var mat = Bench != null ? Bench.MatRect : Device.MatRect;
+            var dragRenderers = t != null ? t.GetComponentsInChildren<Renderer>(true) : null;
+            Bounds footprint = BoundsOf(dragRenderers);
+            if (footprint.size.sqrMagnitude < 1e-12f)
+                footprint = new Bounds(t != null ? t.position : Vector3.zero, new Vector3(0.05f, 0.01f, 0.05f));
+
+            dropObstacles.Clear();
+            if (Device.BodyBounds.size.sqrMagnitude > 0f) dropObstacles.Add(Device.BodyBounds);
+            if (Bench != null && Bench.TrayBounds.size.sqrMagnitude > 0f) dropObstacles.Add(Bench.TrayBounds);
+            for (int i = 0; i < Device.PartBindings.Count; i++)
             {
-                JobPlacement.ClearPart(Bench.Job, id);
+                var b = Device.PartBindings[i];
+                if (b == null || b.id == id || b.transform == null) continue;
+                if (!Device.IsPartDetached(b.id)) continue;
+                Bounds ob = BoundsOf(b.renderers);
+                if (ob.size.sqrMagnitude > 1e-10f) dropObstacles.Add(ob);
             }
-            else if (t != null)
+            return PartDragResolver.CanPlaceOnMat(mat, footprint, dropObstacles);
+        }
+
+        private bool CanSeatPart(RepairModel m, string id, out string reason)
+        {
+            reason = null;
+            if (m == null) { reason = "Tidak bisa dipasang"; return false; }
+            var b = Device.FindBinding(id);
+            if (b == null) return false;
+            if (!FacesCameraFor(id)) { reason = "Balik perangkat dulu"; return false; }
+            if (!LayerInstallAllowed(id)) { reason = "Pasang bagian bawah dulu"; return false; }
+            if (id == "cover")
             {
-                // Keep the exact drop position for loose parts and reapply it
-                // if the model refreshes later in the session.
-                Device.SetPartLoose(id, dropPos, dropRot);
-                JobPlacement.StorePart(Bench.Job, id, dropPos, dropRot);
-                StartCoroutine(Settle(t));
+                if (!m.CoverOpen) { reason = "Tutup sudah terpasang"; return false; }
+                return true;
             }
-            if (AudioManager.I != null) AudioManager.I.Sfx("SFX/shop/counter_knock", 0.6f);
+            bool requiresCover = Device.IsPc || !PartDragResolver.IsLaptopTopPart(id);
+            if (requiresCover && !m.CoverOpen) { reason = "Buka tutup dulu"; return false; }
+            return true;
         }
 
         private static bool InstallBatteryDirect(RepairModel m)
@@ -371,7 +450,12 @@ namespace Restory
             if (m == null || Device == null) return false;
             var b = Device.FindBinding(partId);
             if (b == null) return false;
+            if (Device.IsPartDetached(partId)) return false;
+            string reason;
+            if (!CanInteract(partId, out reason)) return false;
+
             Vector3 loosePos = b.transform.position + new Vector3(-0.20f, 0f, 0.14f);
+            Quaternion looseRot = b.transform.rotation;
             switch (partId)
             {
                 case "battery":
@@ -379,11 +463,10 @@ namespace Restory
                     {
                         if (!m.CanRemoveBattery()) return false;
                         m.RemoveBattery();
-                        Device.ApplyAll();
+                        Device.SetPartLoose(partId, loosePos, looseRot);
                         return true;
                     }
-                    if (!m.CoverOpen || Device.IsPartDetached(partId)) return false;
-                    Device.SetPartLoose(partId, loosePos, b.transform.rotation);
+                    Device.SetPartLoose(partId, loosePos, looseRot);
                     return true;
                 case "ram0":
                 case "ram1":
@@ -391,11 +474,10 @@ namespace Restory
                     {
                         int idx = partId == "ram1" ? 1 : 0;
                         if (!m.RemoveRam(idx)) return false;
-                        Device.ApplyAll();
+                        Device.SetPartLoose(partId, loosePos, looseRot);
                         return true;
                     }
-                    if (!m.CoverOpen || Device.IsPartDetached(partId)) return false;
-                    Device.SetPartLoose(partId, loosePos, b.transform.rotation);
+                    Device.SetPartLoose(partId, loosePos, looseRot);
                     return true;
                 case "cover":
                     if (m.CoverOpen || m.ScrewsRemoved < m.ScrewTotal) return false;
@@ -403,9 +485,8 @@ namespace Restory
                     Device.ApplyAll();
                     return true;
                 default:
-                    if (!PartDragResolver.IsGenericComponent(partId) ||
-                        !m.CoverOpen || Device.IsPartDetached(partId)) return false;
-                    Device.SetPartLoose(partId, loosePos, b.transform.rotation);
+                    if (!PartDragResolver.IsGenericComponent(partId)) return false;
+                    Device.SetPartLoose(partId, loosePos, looseRot);
                     return true;
             }
         }
@@ -417,61 +498,24 @@ namespace Restory
             if (m == null || Device == null) return false;
             var b = Device.FindBinding(partId);
             if (b == null) return false;
-            switch (partId)
-            {
-                case "battery":
-                    if (m.NeedsBatteryReplacement)
-                    {
-                        if (!m.CanInstallBattery()) return false;
-                        if (Bench.BenchHud != null)
-                        {
-                            if (!Bench.BenchHud.InstallBatteryFromDrag()) return false;
-                        }
-                        else
-                        {
-                            m.InstallBattery();
-                        }
-                        Device.ClearPartLoose(partId);
-                        Device.ApplyAll();
-                        return m.BatteryInstalled;
-                    }
-                    if (!m.CoverOpen) return false;
-                    Device.ClearPartLoose(partId);
-                    return !Device.IsPartDetached(partId);
-                case "ram0":
-                case "ram1":
-                    int ramIndex = partId == "ram1" ? 1 : 0;
-                    if (m.NeedsRamService && m.RamRemovalRequired)
-                    {
-                        if (!m.InstallRam(ramIndex)) return false;
-                        Device.ClearPartLoose(partId);
-                        Device.ApplyAll();
-                        return m.IsRamInstalled(ramIndex);
-                    }
-                    if (!m.CoverOpen) return false;
-                    if (m.NeedsRamService && m.CanReseatRam()) m.ReseatRam();
-                    Device.ClearPartLoose(partId);
-                    Device.ApplyAll();
-                    return true;
-                case "cover":
-                    if (!m.CoverOpen) return false;
-                    m.CloseCover();
-                    Device.ApplyAll();
-                    return m.CoverClosed;
-                default:
-                    if (!PartDragResolver.IsGenericComponent(partId) || !m.CoverOpen) return false;
-                    Device.ClearPartLoose(partId);
-                    Device.ApplyAll();
-                    return !Device.IsPartDetached(partId);
-            }
+            string reason;
+            if (!CanSeatPart(m, partId, out reason)) return false;
+            dragWasDetached = Device.IsPartDetached(partId);
+            bool ok = TrySeatPart(m, partId);
+            dragWasDetached = false;
+            if (!ok) return false;
+            Device.ApplyAll();
+            if (Bench.Job != null) JobPlacement.ClearPart(Bench.Job, partId);
+            return true;
         }
 
         private void Rebuild()
         {
-            foreach (var h in hits) if (h != null) Destroy(h.gameObject);
-            hits.Clear();
             ids.Clear();
             renderers.Clear();
+            pickMeshes.Clear();
+            meshVertexCache.Clear();
+            meshTriCache.Clear();
             boundDevice = Device;
             placementJob = null;
 
@@ -481,63 +525,130 @@ namespace Restory
 
         private void AddPart(PartBinding binding)
         {
-            if (binding == null || binding.transform == null)
-                return;
-            var go = new GameObject("PartHit_" + binding.id);
-            go.transform.SetParent(transform, false);
-            var col = go.AddComponent<SphereCollider>();
-            col.isTrigger = true;
-            col.radius = HitRadius;
-            var rs = binding.renderers;
-            if (binding.id != "cover" && rs != null && rs.Length > 0)
-            {
-                var b = BoundsOf(rs);
-                col.radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z) * 0.55f, HitRadius, 0.11f);
-            }
-            go.AddComponent<PartHandle>().partId = binding.id;
-            hits.Add(go.transform);
+            if (binding == null || binding.transform == null) return;
             ids.Add(binding.id);
-            if (rs != null)
-                foreach (var r in rs)
-                    if (r != null && r.sharedMaterial != null) r.sharedMaterial.EnableKeyword("_EMISSION");
-            renderers.Add(rs ?? new Renderer[0]);
+            var rs = binding.renderers ?? new Renderer[0];
+            foreach (var r in rs)
+                if (r != null && r.sharedMaterial != null) r.sharedMaterial.EnableKeyword("_EMISSION");
+            renderers.Add(rs);
+
+            var list = new List<PartPickMesh>();
+            for (int i = 0; i < rs.Length; i++)
+            {
+                var r = rs[i];
+                if (r == null) continue;
+                Mesh mesh = null;
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null) mesh = mf.sharedMesh;
+                if (mesh == null)
+                {
+                    var smr = r as SkinnedMeshRenderer;
+                    if (smr != null) mesh = smr.sharedMesh;
+                }
+                if (mesh == null) continue;
+                Vector3[] verts;
+                int[] tris;
+                if (!meshVertexCache.TryGetValue(mesh, out verts))
+                {
+                    verts = mesh.vertices;
+                    tris = mesh.triangles;
+                    meshVertexCache[mesh] = verts;
+                    meshTriCache[mesh] = tris;
+                }
+                else
+                {
+                    meshTriCache.TryGetValue(mesh, out tris);
+                }
+                if (verts == null || tris == null || tris.Length == 0) continue;
+                var entry = new PartPickMesh
+                {
+                    partId = binding.id,
+                    vertices = verts,
+                    triangles = tris,
+                    renderer = r
+                };
+                UpdatePickMesh(entry);
+                list.Add(entry);
+            }
+            pickMeshes.Add(list);
         }
 
-        private void SyncHits()
+        private static void UpdatePickMesh(PartPickMesh mesh)
         {
-            for (int i = 0; i < hits.Count; i++)
-            {
-                var hit = hits[i];
-                if (hit == null) continue;
-                var t = PartTransform(i);
-                bool active = t != null && CanInteract(ids[i]);
-                if (hit.gameObject.activeSelf != active) hit.gameObject.SetActive(active);
-                if (t != null) hit.position = VisualCenter(t);
-            }
+            if (mesh == null || mesh.renderer == null) return;
+            mesh.localToWorld = mesh.renderer.transform.localToWorldMatrix;
+            mesh.bounds = mesh.renderer.bounds;
         }
 
         private bool CanInteract(string id)
         {
+            string reason;
+            return CanInteract(id, out reason);
+        }
+
+        private bool CanInteract(string id, out string reason)
+        {
+            reason = null;
             var m = Bench == null ? null : Bench.Model;
-            if (m == null || Device.FindBinding(id) == null) return false;
+            if (m == null || Device == null) return false;
+            var b = Device.FindBinding(id);
+            if (b == null) return false;
             bool detached = Device.IsPartDetached(id);
+            if (detached) return true;
+            if (!FacesCameraFor(id)) { reason = "Balik perangkat dulu"; return false; }
+            if (!LayerRemoveAllowed(id)) { reason = "Bongkar bagian di atasnya dulu"; return false; }
             switch (id)
             {
                 case "cover":
-                    return detached || m.ScrewsRemoved >= m.ScrewTotal;
+                    return m.ScrewsRemoved >= m.ScrewTotal;
                 case "battery":
                     if (m.NeedsBatteryReplacement)
-                        return detached || (m.CoverOpen && m.CanRemoveBattery());
-                    return detached || m.CoverOpen;
+                        return m.CoverOpen && m.CanRemoveBattery();
+                    return m.CoverOpen;
                 case "ram0":
                 case "ram1":
                     int idx = id == "ram1" ? 1 : 0;
                     if (m.NeedsRamService && m.RamRemovalRequired)
-                        return detached || (m.CoverOpen && m.CanRemoveRam(idx));
-                    return detached || m.CoverOpen;
+                        return m.CoverOpen && m.CanRemoveRam(idx);
+                    return m.CoverOpen;
                 default:
-                    return detached || m.CoverOpen;
+                    if (!PartDragResolver.IsGenericComponent(id)) return false;
+                    bool accessible = Device.IsPc || PartDragResolver.IsLaptopTopPart(id) || m.CoverOpen;
+                    return accessible;
             }
+        }
+
+        private bool LayerRemoveAllowed(string id)
+        {
+            FillRuleState();
+            return PartDragResolver.CanRemoveByLayer(Device.IsPc, id, ruleIds, ruleDetached);
+        }
+
+        private bool LayerInstallAllowed(string id)
+        {
+            FillRuleState();
+            return PartDragResolver.CanInstallByLayer(Device.IsPc, id, ruleIds, ruleDetached);
+        }
+
+        private void FillRuleState()
+        {
+            ruleIds.Clear();
+            ruleDetached.Clear();
+            for (int i = 0; i < Device.PartBindings.Count; i++)
+            {
+                var b = Device.PartBindings[i];
+                if (b == null) continue;
+                ruleIds.Add(b.id);
+                ruleDetached.Add(Device.IsPartDetached(b.id));
+            }
+        }
+
+        private bool FacesCameraFor(string id)
+        {
+            if (cam == null) cam = Camera.main;
+            if (cam == null || Device == null) return true;
+            Vector3 dir = cam.transform.position - Device.PartPoint(id);
+            return PartDragResolver.FacesCamera(Device.IsPc, id, Device.SideNormalWorld, dir);
         }
 
         private Transform PartTransform(int index)
@@ -555,23 +666,26 @@ namespace Restory
 
         private int RaycastPart()
         {
-            var ray = cam.ScreenPointToRay(Input.mousePosition);
-            var found = Physics.RaycastAll(ray, 5f);
-            float best = float.MaxValue;
-            int result = -1;
-            for (int i = 0; i < found.Length; i++)
+            activePick.Clear();
+            for (int i = 0; i < ids.Count; i++)
             {
-                var handle = found[i].collider.GetComponent<PartHandle>();
-                if (handle == null) continue;
-                int idx = ids.IndexOf(handle.partId);
-                if (idx < 0) continue;
-                if (found[i].distance < best)
+                if (!CanInteract(ids[i])) continue;
+                var list = pickMeshes[i];
+                for (int j = 0; j < list.Count; j++)
                 {
-                    best = found[i].distance;
-                    result = idx;
+                    var m = list[j];
+                    if (m.renderer == null || !m.renderer.enabled || !m.renderer.gameObject.activeInHierarchy)
+                        continue;
+                    UpdatePickMesh(m);
+                    activePick.Add(m);
                 }
             }
-            return result;
+            if (activePick.Count == 0) return -1;
+            var ray = cam.ScreenPointToRay(Input.mousePosition);
+            float distance;
+            string id = PartPickResolver.PickNearest(ray, activePick, out distance);
+            if (id == null) return -1;
+            return ids.IndexOf(id);
         }
 
         private static Bounds BoundsOf(Renderer[] rs)

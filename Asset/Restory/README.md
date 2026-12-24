@@ -66,7 +66,9 @@ The build is written to `Restory/Build/Re-Fuse.exe`. The log ends with
 | Remove a screw | Select **Obeng** or **Obeng Listrik** (screws cannot be turned with **Tangan**), then hold the **Lepas baut** marker or hover a bright screw head and hold left mouse (~0,35 dtk) |
 | Install a screw | Select **Obeng** or **Obeng Listrik**, then hold the **Pasang baut** marker (one screw per hold), or hover the next screw in the tray and hold left mouse |
 | Remove / install any component | Select **Tangan**, then drag the highlighted component (battery, RAM, cover, speaker, motherboard, GPU, etc.) away from its socket. Drag it back near its home socket — within the reduced magnet range — and release to install it. This works even when the current service does not require removing that component |
-| Move / rotate loose parts and screws | Right-drag or left-drag to place freely (parts are handled with **Tangan** only) |
+| Store loose parts on the mat | Drop a loose part anywhere on the free mat. Placement is rejected if it overlaps the device, screw tray, or another loose item, or hangs off the mat edge. Magnet assist is disabled while over the mat |
+| Teardown order | Remove outer/top-layer parts first in any order; the motherboard only unlocks after every part above it is removed. Reinstall in reverse (motherboard first, upper parts last) |
+| Choose the exposed side | Laptop **Keyboard**, **Display_Lid**, **Trackpad**, and hinges are only selectable when the top side faces the camera; internal/bottom parts (cover, battery, RAM, motherboard, etc.) are only selectable from the bottom side. Rotate the device to switch sides. PC parts require the open side to face the camera |
 | Rotate the device | Hold **R** + right-drag (full 360° XYZ; Shift adds roll). Device stays on the mat |
 | Collect payment | Click the cash register |
 | Close the shop for the day | **Tutup Toko** (top-right), or wait until 20:00 |
@@ -124,7 +126,7 @@ EditMode tests:
   -quit -logFile "<repo>\Restory\Logs\testshim.log"
 ```
 
-Expected result in `Logs/editmode-shim.log`: `TESTS 50/50`.
+Expected result in `Logs/editmode-shim.log`: `TESTS 58/58`.
 
 End-to-end smoke test (captures `Screenshots/*.png` and `Logs/autotest.log`):
 
@@ -134,9 +136,10 @@ Restory\Build\Re-Fuse.exe -autotest -screen-width 1600 -screen-height 900 -scree
 ```
 
 Expected last line: `AUTOTEST_OK`. Checkpoints cover title, shop, Laura dialogue,
-laptop repair (including optional speaker/motherboard removal and reinstall),
-payment, a queued second job, browser/license/air-duster purchase, day summary,
-parcel delivery, Pak Wira PC repair (including optional GPU removal/reinstall),
+laptop repair (including loose cover on mat, full layer-ordered teardown,
+side-flip selection, and motherboard last), payment, a queued second job,
+browser/license/air-duster purchase, day summary, parcel delivery, Pak Wira PC
+repair (including layer-ordered teardown with CPU and motherboard last),
 the RAM service job, endless job, save/load round-trip, and automatic next day.
 
 ## Project layout
